@@ -24,7 +24,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import GlassSection from '../components/GlassSection';
 import kervLogo from '../assets/kerv-logo.svg';
 import { contentLibrary } from '../data/contentLibrary';
-import { clearError, logout, setError, updateUserSuccess } from '../features/auth/authSlice';
+import { clearError, setError, updateUserSuccess } from '../features/auth/authSlice';
 import { resendVerificationEmail, updateUserProfile } from '../features/auth/authService';
 import '../styles/dashboard.css';
 
@@ -131,8 +131,7 @@ export default function Dashboard() {
 
   const handleLogout = () => {
     setMenuAnchor(null);
-    dispatch(logout());
-    navigate('/login');
+    navigate('/');
   };
 
   const handleMenuOpen = (event) => {
@@ -277,7 +276,7 @@ export default function Dashboard() {
             <ListItemIcon>
               <LogoutOutlinedIcon fontSize="small" />
             </ListItemIcon>
-            Sign out
+            Back to access page
           </MenuItem>
         </Menu>
 

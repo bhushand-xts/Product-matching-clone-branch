@@ -1,12 +1,21 @@
 import { createSlice } from '@reduxjs/toolkit';
 
-const persistedUser = JSON.parse(localStorage.getItem('kerv_auth_user') || 'null');
+export const DEMO_USER = {
+  name: 'KERV Sales Rep',
+  email: 'sales.demo@kervone.local',
+  role: 'user',
+  organization: 'Warner Bros. Discovery',
+  access: ['Search Tool'],
+  emailVerified: true,
+};
+
+const persistedUser = JSON.parse(localStorage.getItem('kerv_auth_user') || 'null') || DEMO_USER;
 
 const authSlice = createSlice({
   name: 'auth',
   initialState: {
     user: persistedUser,
-    isAuthenticated: Boolean(persistedUser),
+    isAuthenticated: true,
     error: null,
   },
   reducers: {
@@ -25,10 +34,10 @@ const authSlice = createSlice({
       localStorage.setItem('kerv_auth_user', JSON.stringify(action.payload));
     },
     logout(state) {
-      state.user = null;
-      state.isAuthenticated = false;
+      state.user = DEMO_USER;
+      state.isAuthenticated = true;
       state.error = null;
-      localStorage.removeItem('kerv_auth_user');
+      localStorage.setItem('kerv_auth_user', JSON.stringify(DEMO_USER));
     },
     setError(state, action) {
       state.error = action.payload;
