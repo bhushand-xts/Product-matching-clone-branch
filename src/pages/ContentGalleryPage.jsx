@@ -1,8 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   Box,
   Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   Drawer,
   IconButton,
@@ -16,12 +21,13 @@ import {
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import PersonIcon from '@mui/icons-material/Person';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import kervLogo from '../assets/kerv-logo.svg';
 import ContentGrid from '../features/gallery/ContentGrid';
 import TierModeModal from '../features/gallery/TierModeModal';
 import { getCategoryOptions, getVisibleContent } from '../services/contentService';
-import { signOutFromCognito } from '../services/authService';
+import { signOutFromCognito, updateCurrentUserProfile, verifyCurrentUserAttribute } from '../services/authService';
+import { updateUserProfile } from '../store/authStore';
 
 function GlassSection({ children, className = '', ...props }) {
   const combinedClassName = className ? `glass-section ${className}` : 'glass-section';
@@ -34,11 +40,21 @@ function GlassSection({ children, className = '', ...props }) {
 }
 
 export default function ContentGalleryPage() {
-  const { user } = useSelector((state) => state.auth);
+  const dispatch = useDispatch();
+  const { session, user } = useSelector((state) => state.auth);
   const [category, setCategory] = useState('All');
   const [selectedContentId, setSelectedContentId] = useState(null);
   const [menuAnchor, setMenuAnchor] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profileForm, setProfileForm] = useState({ name: '', email: '' });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileSuccess, setProfileSuccess] = useState('');
+  const [verificationOpen, setVerificationOpen] = useState(false);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [verificationPendingValue, setVerificationPendingValue] = useState('');
+  const [verificationSaving, setVerificationSaving] = useState(false);
+  const [verificationError, setVerificationError] = useState('');
   const [demoStartDialogOpen, setDemoStartDialogOpen] = useState(false);
   const [tierSelection, setTierSelection] = useState('Categorical Product Match');
   const [adPlaybackMode, setAdPlaybackMode] = useState('CTA Pause');
@@ -57,6 +73,107 @@ export default function ContentGalleryPage() {
   const handleLogout = () => {
     setMenuAnchor(null);
     signOutFromCognito();
+  };
+
+  const handleOpenProfile = () => {
+    setMenuAnchor(null);
+    setProfileError('');
+    setProfileSuccess('');
+    setProfileForm({
+      name: displayName,
+      email: displayEmail,
+    });
+    setProfileOpen(true);
+  };
+
+  const handleProfileFieldChange = (event) => {
+    const { name, value } = event.target;
+    setProfileForm((current) => ({
+      ...current,
+      [name]: value,
+    }));
+  };
+
+  const handleCloseProfile = () => {
+    setProfileOpen(false);
+    setProfileForm({ name: '', email: '' });
+    setProfileError('');
+    setProfileSuccess('');
+  };
+
+  const handleSaveProfile = async () => {
+    const nextName = profileForm.name.trim() || displayName;
+    const nextEmail = profileForm.email.trim() || displayEmail;
+    const updates = {};
+
+    if (nextName !== displayName) {
+      updates.name = nextName;
+    }
+
+    if (nextEmail !== displayEmail) {
+      updates.email = nextEmail;
+    }
+
+    if (!updates.name && !updates.email) {
+      setProfileSuccess('No profile changes to save.');
+      setProfileError('');
+      return;
+    }
+
+    setProfileSaving(true);
+    setProfileError('');
+    setProfileSuccess('');
+
+    try {
+      const result = await updateCurrentUserProfile(session, updates);
+      if (result.session?.user) {
+        dispatch(updateUserProfile(result.session.user));
+      } else {
+        dispatch(updateUserProfile(updates));
+      }
+
+      if (updates.email && result.codeDeliveryDetails.some((item) => item.AttributeName === 'email')) {
+        setVerificationPendingValue(nextEmail);
+        setVerificationCode('');
+        setVerificationError('');
+        setVerificationOpen(true);
+        setProfileSuccess('Profile saved. Enter the verification code sent to your email to finish the email update.');
+      } else {
+        setProfileSuccess('Profile updated successfully.');
+      }
+
+      setProfileOpen(false);
+    } catch (error) {
+      const message = error.message || 'Unable to update your profile.';
+      setProfileError(message);
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const handleVerifyEmail = async () => {
+    if (!verificationCode.trim()) {
+      setVerificationError('Enter the verification code from your email.');
+      return;
+    }
+
+    setVerificationSaving(true);
+    setVerificationError('');
+
+    try {
+      const nextSession = await verifyCurrentUserAttribute(session, 'email', verificationCode.trim());
+      if (nextSession?.user) {
+        dispatch(updateUserProfile(nextSession.user));
+      }
+      setVerificationOpen(false);
+      setVerificationCode('');
+      setProfileSuccess(`Email updated to ${verificationPendingValue}.`);
+      setVerificationPendingValue('');
+    } catch (error) {
+      setVerificationError(error.message || 'Unable to verify your email.');
+    } finally {
+      setVerificationSaving(false);
+    }
   };
 
   return (
@@ -89,16 +206,13 @@ export default function ContentGalleryPage() {
           </Box>
           <Divider />
           <MenuItem
-            onClick={() => {
-              setMenuAnchor(null);
-              setProfileOpen(true);
-            }}
+            onClick={handleOpenProfile}
             className="dashboard-user-menu__item"
           >
             <ListItemIcon>
               <BadgeOutlinedIcon fontSize="small" />
             </ListItemIcon>
-            Session details
+            Profile
           </MenuItem>
           <MenuItem onClick={handleLogout} className="dashboard-user-menu__item">
             <ListItemIcon>
@@ -108,14 +222,15 @@ export default function ContentGalleryPage() {
           </MenuItem>
         </Menu>
 
-        <Drawer open={profileOpen} onClose={() => setProfileOpen(false)} anchor="right" classes={{ paper: 'dashboard-profile-drawer' }}>
+        <Drawer open={profileOpen} onClose={handleCloseProfile} anchor="right" classes={{ paper: 'dashboard-profile-drawer' }}>
           <Box className="dashboard-profile-drawer__content">
-            <Typography className="dashboard-profile-dialog__title">Cognito session</Typography>
+            <Typography className="dashboard-profile-dialog__title">Profile</Typography>
 
             <Stack spacing={2.25} className="dashboard-profile-drawer__fields">
-              <TextField label="Name" value={displayName} fullWidth InputProps={{ readOnly: true }} />
-              <TextField label="Email" value={displayEmail} fullWidth InputProps={{ readOnly: true }} />
-              <TextField label="Organization" value={displayOrganization} fullWidth InputProps={{ readOnly: true }} />
+              {profileError ? <Alert severity="error">{profileError}</Alert> : null}
+              {profileSuccess ? <Alert severity="success">{profileSuccess}</Alert> : null}
+              <TextField label="Name" name="name" value={profileForm.name} onChange={handleProfileFieldChange} fullWidth />
+              <TextField label="Email" name="email" type="email" value={profileForm.email} onChange={handleProfileFieldChange} fullWidth />
               <Box>
                 <Typography sx={{ mb: 1, fontSize: 13, fontWeight: 700, color: '#52607c', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                   Access groups
@@ -126,21 +241,48 @@ export default function ContentGalleryPage() {
                   ))}
                 </Stack>
               </Box>
-              <Typography className="dashboard-profile-drawer__notice">
-                User identity is managed by Cognito Hosted UI. If profile values need to change, update the Cognito user instead of editing them in the app.
+              <Typography className="dashboard-profile-drawer__meta">
+                Organization: {displayOrganization}
               </Typography>
             </Stack>
           </Box>
 
           <Box className="dashboard-profile-dialog__actions">
-            <Button variant="text" onClick={() => setProfileOpen(false)}>
-              Close
+            <Button variant="text" onClick={handleCloseProfile}>
+              Cancel
             </Button>
-            <Button variant="contained" onClick={handleLogout}>
-              Sign out
+            <Button variant="contained" onClick={handleSaveProfile} disabled={profileSaving}>
+              {profileSaving ? 'Saving...' : 'Save'}
             </Button>
           </Box>
         </Drawer>
+
+        <Dialog open={verificationOpen} onClose={() => setVerificationOpen(false)} fullWidth maxWidth="xs">
+          <DialogTitle>Verify email</DialogTitle>
+          <DialogContent>
+            <Stack spacing={2} sx={{ pt: 1 }}>
+              <Typography variant="body2">
+                Enter the verification code sent to {verificationPendingValue || 'your email'} to finish the update.
+              </Typography>
+              {verificationError ? <Alert severity="error">{verificationError}</Alert> : null}
+              <TextField
+                label="Verification code"
+                value={verificationCode}
+                onChange={(event) => setVerificationCode(event.target.value)}
+                fullWidth
+                size="small"
+              />
+            </Stack>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 3 }}>
+            <Button variant="text" onClick={() => setVerificationOpen(false)} disabled={verificationSaving}>
+              Cancel
+            </Button>
+            <Button variant="contained" onClick={handleVerifyEmail} disabled={verificationSaving}>
+              {verificationSaving ? 'Verifying...' : 'Verify'}
+            </Button>
+          </DialogActions>
+        </Dialog>
 
         <TierModeModal
           open={demoStartDialogOpen}

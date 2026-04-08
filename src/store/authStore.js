@@ -44,8 +44,23 @@ const authSlice = createSlice({
     clearError(state) {
       state.error = null;
     },
+    updateUserProfile(state, action) {
+      const nextUser = {
+        ...(state.user || {}),
+        ...action.payload,
+      };
+
+      state.user = nextUser;
+
+      if (state.session) {
+        state.session = {
+          ...state.session,
+          user: nextUser,
+        };
+      }
+    },
   },
 });
 
-export const { authRequestComplete, authRequestFailure, authRequestStart, authRequestSuccess, clearError, clearSession } = authSlice.actions;
+export const { authRequestComplete, authRequestFailure, authRequestStart, authRequestSuccess, clearError, clearSession, updateUserProfile } = authSlice.actions;
 export const authReducer = authSlice.reducer;

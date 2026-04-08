@@ -6,20 +6,55 @@ const AUTH_STORAGE_KEY = 'kerv_cognito_session';
 const OAUTH_STATE_KEY = 'kerv_cognito_oauth_state';
 const OAUTH_VERIFIER_KEY = 'kerv_cognito_pkce_verifier';
 const CLOCK_SKEW_MS = 30 * 1000;
-const DEFAULT_COGNITO_DOMAIN = 'https://ap-south-12faucmdzg.auth.ap-south-1.amazoncognito.com';
-const DEFAULT_COGNITO_USER_POOL_ID = 'ap-south-1_2FAucmDzg';
-const DEFAULT_COGNITO_CLIENT_ID = '76n00vinoplet0o8cpck527gfb';
-const DEFAULT_COGNITO_REDIRECT_URI = 'https://d84l1y8p4kdic.cloudfront.net/auth/callback';
-const DEFAULT_COGNITO_LOGOUT_URI = 'https://d84l1y8p4kdic.cloudfront.net/login';
-const DEFAULT_COGNITO_SCOPE = 'openid email profile';
+
+const withRequiredScope = (scopeValue = '') => {
+  if (!scopeValue.trim()) {
+    return '';
+  }
+
+  const scopes = scopeValue
+    .split(/\s+/)
+    .map((scope) => scope.trim())
+    .filter(Boolean);
+
+  if (!scopes.includes('aws.cognito.signin.user.admin')) {
+    scopes.push('aws.cognito.signin.user.admin');
+  }
+
+  return scopes.join(' ');
+};
+
+const isHostedOrigin = (origin) => /^https:\/\/[^/]*cloudfront\.net$/i.test(origin);
+
+const resolveRedirectUri = () => {
+  const configured = import.meta.env.VITE_COGNITO_REDIRECT_URI?.trim() || '';
+  const origin = getWindowOrigin();
+
+  if (!origin || isHostedOrigin(origin)) {
+    return configured || `${origin}${appRoutes.authCallback}`;
+  }
+
+  return `${origin}${appRoutes.authCallback}`;
+};
+
+const resolveLogoutUri = () => {
+  const configured = import.meta.env.VITE_COGNITO_LOGOUT_URI?.trim() || '';
+  const origin = getWindowOrigin();
+
+  if (!origin || isHostedOrigin(origin)) {
+    return configured || `${origin}${appRoutes.login}`;
+  }
+
+  return `${origin}${appRoutes.login}`;
+};
 
 export const getCognitoConfig = () => ({
-  domain: normalizeDomain(import.meta.env.VITE_COGNITO_DOMAIN || DEFAULT_COGNITO_DOMAIN),
-  userPoolId: import.meta.env.VITE_COGNITO_USER_POOL_ID?.trim() || DEFAULT_COGNITO_USER_POOL_ID,
-  clientId: import.meta.env.VITE_COGNITO_CLIENT_ID?.trim() || DEFAULT_COGNITO_CLIENT_ID,
-  redirectUri: import.meta.env.VITE_COGNITO_REDIRECT_URI?.trim() || DEFAULT_COGNITO_REDIRECT_URI || `${getWindowOrigin()}${appRoutes.authCallback}`,
-  logoutUri: import.meta.env.VITE_COGNITO_LOGOUT_URI?.trim() || DEFAULT_COGNITO_LOGOUT_URI || `${getWindowOrigin()}${appRoutes.login}`,
-  scope: import.meta.env.VITE_COGNITO_SCOPE?.trim() || DEFAULT_COGNITO_SCOPE,
+  domain: normalizeDomain(import.meta.env.VITE_COGNITO_DOMAIN?.trim() || ''),
+  userPoolId: import.meta.env.VITE_COGNITO_USER_POOL_ID?.trim() || '',
+  clientId: import.meta.env.VITE_COGNITO_CLIENT_ID?.trim() || '',
+  redirectUri: resolveRedirectUri(),
+  logoutUri: resolveLogoutUri(),
+  scope: withRequiredScope(import.meta.env.VITE_COGNITO_SCOPE?.trim() || ''),
 });
 
 export const getCognitoConfigError = () => {
@@ -38,13 +73,25 @@ export const getCognitoConfigError = () => {
     missing.push('VITE_COGNITO_CLIENT_ID');
   }
 
+  if (!config.redirectUri) {
+    missing.push('VITE_COGNITO_REDIRECT_URI');
+  }
+
+  if (!config.logoutUri) {
+    missing.push('VITE_COGNITO_LOGOUT_URI');
+  }
+
+  if (!config.scope) {
+    missing.push('VITE_COGNITO_SCOPE');
+  }
+
   return missing.length > 0 ? `Missing Cognito config: ${missing.join(', ')}` : '';
 };
 
 const getCognitoRegion = () => {
   const config = getCognitoConfig();
   const [region] = config.userPoolId?.split('_') || [];
-  return region || 'ap-south-1';
+  return region || '';
 };
 
 const encodeBase64Url = (input) =>
@@ -116,6 +163,25 @@ const storeSession = (session) => {
   localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
 };
 
+export const persistSessionProfile = (updates = {}) => {
+  const session = readStoredSession();
+
+  if (!session) {
+    return null;
+  }
+
+  const nextSession = {
+    ...session,
+    user: {
+      ...session.user,
+      ...updates,
+    },
+  };
+
+  storeSession(nextSession);
+  return nextSession;
+};
+
 export const clearStoredSession = () => {
   localStorage.removeItem(AUTH_STORAGE_KEY);
 };
@@ -174,6 +240,19 @@ const postCognitoJson = async (target, body) => {
   }
 
   return payload;
+};
+
+const postCognitoUserJson = async (target, accessToken, body = {}) => {
+  if (!accessToken) {
+    throw new Error('Your session is missing an access token. Please sign in again.');
+  }
+
+  const response = await postCognitoJson(target, {
+    AccessToken: accessToken,
+    ...body,
+  });
+
+  return response;
 };
 
 const exchangeToken = async (params) => {
@@ -347,6 +426,7 @@ export const ensureValidSession = async () => {
 
 export const signOutFromCognito = () => {
   const config = getCognitoConfig();
+  const origin = getWindowOrigin();
   clearStoredSession();
 
   if (!config.domain || !config.clientId) {
@@ -354,8 +434,58 @@ export const signOutFromCognito = () => {
     return;
   }
 
+  // For local/LAN demos, return straight to the app login page after clearing
+  // the local session instead of depending on the hosted logout round-trip.
+  if (origin && !isHostedOrigin(origin)) {
+    window.location.assign(config.logoutUri || `${origin}${appRoutes.login}`);
+    return;
+  }
+
   const url = new URL(`${config.domain}/logout`);
   url.searchParams.set('client_id', config.clientId);
   url.searchParams.set('logout_uri', config.logoutUri);
   window.location.assign(url.toString());
+};
+
+export const updateCurrentUserProfile = async (session, updates = {}) => {
+  const attributes = [];
+
+  if (typeof updates.name === 'string') {
+    attributes.push({ Name: 'name', Value: updates.name.trim() });
+  }
+
+  if (typeof updates.email === 'string') {
+    attributes.push({ Name: 'email', Value: updates.email.trim() });
+  }
+
+  if (attributes.length === 0) {
+    throw new Error('There are no profile changes to save.');
+  }
+
+  const response = await postCognitoUserJson('AWSCognitoIdentityProviderService.UpdateUserAttributes', session?.accessToken, {
+    UserAttributes: attributes,
+  });
+
+  const updatedSession = persistSessionProfile({
+    ...(typeof updates.name === 'string' ? { name: updates.name.trim() } : {}),
+    ...(typeof updates.email === 'string' ? { email: updates.email.trim(), emailVerified: false } : {}),
+  });
+
+  return {
+    session: updatedSession,
+    codeDeliveryDetails: response.CodeDeliveryDetailsList || [],
+  };
+};
+
+export const verifyCurrentUserAttribute = async (session, attributeName, code) => {
+  await postCognitoUserJson('AWSCognitoIdentityProviderService.VerifyUserAttribute', session?.accessToken, {
+    AttributeName: attributeName,
+    Code: code,
+  });
+
+  if (attributeName === 'email') {
+    return persistSessionProfile({ emailVerified: true });
+  }
+
+  return readStoredSession();
 };
