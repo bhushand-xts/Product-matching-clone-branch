@@ -41,6 +41,12 @@ export const getCognitoConfigError = () => {
   return missing.length > 0 ? `Missing Cognito config: ${missing.join(', ')}` : '';
 };
 
+const getCognitoRegion = () => {
+  const config = getCognitoConfig();
+  const [region] = config.userPoolId?.split('_') || [];
+  return region || 'ap-south-1';
+};
+
 const encodeBase64Url = (input) =>
   btoa(input)
     .replace(/\+/g, '-')
@@ -82,7 +88,7 @@ const decodeJwtPayload = (token) => {
 
   try {
     return JSON.parse(decodeBase64Url(parts[1]));
-  } catch (error) {
+  } catch {
     return {};
   }
 };
@@ -118,7 +124,7 @@ export const readStoredSession = () => {
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch (error) {
+  } catch {
     clearStoredSession();
     return null;
   }
@@ -128,18 +134,46 @@ export const isSessionAuthenticated = (session) =>
   Boolean(session?.accessToken && session?.expiresAt && session.expiresAt > Date.now() + CLOCK_SKEW_MS);
 
 const buildSession = (tokenResponse, currentRefreshToken = '') => {
-  const idTokenClaims = decodeJwtPayload(tokenResponse.id_token);
-  const accessTokenClaims = decodeJwtPayload(tokenResponse.access_token);
-  const expiresInMs = Number(tokenResponse.expires_in || 3600) * 1000;
+  const normalized = {
+    access_token: tokenResponse.access_token || tokenResponse.AccessToken || '',
+    id_token: tokenResponse.id_token || tokenResponse.IdToken || '',
+    refresh_token: tokenResponse.refresh_token || tokenResponse.RefreshToken || currentRefreshToken,
+    token_type: tokenResponse.token_type || tokenResponse.TokenType || 'Bearer',
+    expires_in: tokenResponse.expires_in || tokenResponse.ExpiresIn || 3600,
+  };
+  const idTokenClaims = decodeJwtPayload(normalized.id_token);
+  const accessTokenClaims = decodeJwtPayload(normalized.access_token);
+  const expiresInMs = Number(normalized.expires_in || 3600) * 1000;
 
   return {
-    accessToken: tokenResponse.access_token,
-    idToken: tokenResponse.id_token || '',
-    refreshToken: tokenResponse.refresh_token || currentRefreshToken,
-    tokenType: tokenResponse.token_type || 'Bearer',
+    accessToken: normalized.access_token,
+    idToken: normalized.id_token,
+    refreshToken: normalized.refresh_token,
+    tokenType: normalized.token_type,
     expiresAt: Date.now() + expiresInMs,
     user: buildUser(Object.keys(idTokenClaims).length > 0 ? idTokenClaims : accessTokenClaims),
   };
+};
+
+const postCognitoJson = async (target, body) => {
+  const region = getCognitoRegion();
+  const response = await fetch(`https://cognito-idp.${region}.amazonaws.com/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-amz-json-1.1',
+      'X-Amz-Target': target,
+    },
+    body: JSON.stringify(body),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const message = payload.message || payload.Message || payload.__type || 'Authentication request failed.';
+    throw new Error(message.split(':').pop().trim());
+  }
+
+  return payload;
 };
 
 const exchangeToken = async (params) => {
@@ -171,6 +205,65 @@ export const startHostedLogin = async () => {
   url.searchParams.set('code_challenge', challenge);
 
   window.location.assign(url.toString());
+};
+
+export const signInWithCredentials = async (username, password) => {
+  const configError = getCognitoConfigError();
+  if (configError) {
+    throw new Error(configError);
+  }
+
+  const config = getCognitoConfig();
+  const response = await postCognitoJson('AWSCognitoIdentityProviderService.InitiateAuth', {
+    AuthFlow: 'USER_PASSWORD_AUTH',
+    ClientId: config.clientId,
+    AuthParameters: {
+      USERNAME: username,
+      PASSWORD: password,
+    },
+  });
+
+  if (response.ChallengeName === 'NEW_PASSWORD_REQUIRED') {
+    return {
+      challengeName: response.ChallengeName,
+      challengeSession: response.Session,
+      username,
+    };
+  }
+
+  if (!response.AuthenticationResult) {
+    throw new Error('Authentication did not return a usable session.');
+  }
+
+  const session = buildSession(response.AuthenticationResult);
+  storeSession(session);
+  return { session };
+};
+
+export const completeNewPassword = async ({ username, newPassword, sessionToken }) => {
+  const configError = getCognitoConfigError();
+  if (configError) {
+    throw new Error(configError);
+  }
+
+  const config = getCognitoConfig();
+  const response = await postCognitoJson('AWSCognitoIdentityProviderService.RespondToAuthChallenge', {
+    ClientId: config.clientId,
+    ChallengeName: 'NEW_PASSWORD_REQUIRED',
+    Session: sessionToken,
+    ChallengeResponses: {
+      USERNAME: username,
+      NEW_PASSWORD: newPassword,
+    },
+  });
+
+  if (!response.AuthenticationResult) {
+    throw new Error('Password update succeeded, but the session could not be created.');
+  }
+
+  const session = buildSession(response.AuthenticationResult);
+  storeSession(session);
+  return session;
 };
 
 export const completeHostedLogin = async (search) => {

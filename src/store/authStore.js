@@ -17,6 +17,9 @@ const authSlice = createSlice({
       state.loading = true;
       state.error = null;
     },
+    authRequestComplete(state) {
+      state.loading = false;
+    },
     authRequestSuccess(state, action) {
       state.session = action.payload;
       state.user = action.payload.user;
@@ -44,5 +47,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { authRequestFailure, authRequestStart, authRequestSuccess, clearError, clearSession } = authSlice.actions;
+export const { authRequestComplete, authRequestFailure, authRequestStart, authRequestSuccess, clearError, clearSession } = authSlice.actions;
 export const authReducer = authSlice.reducer;
