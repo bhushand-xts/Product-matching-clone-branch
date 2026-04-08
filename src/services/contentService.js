@@ -72,3 +72,8 @@ export const contentLibrary = [
     thumbnail: '/assets/posters/below-deck.png',
   },
 ];
+
+export const getCategoryOptions = () => ['All', ...Array.from(new Set(contentLibrary.map((item) => item.category)))];
+
+export const getVisibleContent = (category) =>
+  contentLibrary.filter((item) => (category === 'All' ? true : item.category === category));

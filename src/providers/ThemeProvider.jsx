@@ -1,8 +1,10 @@
+import React from 'react';
+import { CssBaseline, ThemeProvider as MuiThemeProvider } from '@mui/material';
 import { createTheme } from '@mui/material/styles';
 
 const appBackground = '#ffffff';
 
-export const kervTheme = createTheme({
+const kervTheme = createTheme({
   palette: {
     primary: {
       main: '#ed005e',
@@ -178,3 +180,12 @@ export const kervTheme = createTheme({
     },
   },
 });
+
+export default function ThemeProvider({ children }) {
+  return (
+    <MuiThemeProvider theme={kervTheme}>
+      <CssBaseline />
+      {children}
+    </MuiThemeProvider>
+  );
+}

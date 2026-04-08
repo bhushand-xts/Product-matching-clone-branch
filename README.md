@@ -1,16 +1,35 @@
-# React + Vite
+# KERV Sales Demo Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+This app now uses Amazon Cognito Hosted UI for authentication.
 
-Currently, two official plugins are available:
+## Required environment variables
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Copy [`.env.example`](/var/www/html/xts-sales-deploy/.env.example) into your local `.env` and fill in:
 
-## React Compiler
+- `VITE_COGNITO_DOMAIN`
+- `VITE_COGNITO_USER_POOL_ID`
+- `VITE_COGNITO_CLIENT_ID`
+- `VITE_COGNITO_REDIRECT_URI`
+- `VITE_COGNITO_LOGOUT_URI`
+- `VITE_COGNITO_SCOPE`
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Expected Cognito setup
 
-## Expanding the ESLint configuration
+- App client should allow Authorization Code Grant with PKCE
+- Hosted UI domain must be enabled
+- Callback URL must include `/auth/callback`
+- Logout URL should point back to `/login`
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Local development
+
+```bash
+npm install
+npm run dev
+```
+
+## Production flow
+
+1. User opens the app
+2. App redirects to Cognito Hosted UI
+3. Cognito returns to `/auth/callback`
+4. App exchanges the code for tokens and opens the dashboard
