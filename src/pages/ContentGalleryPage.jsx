@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   Box,
   Button,
-  Chip,
   Divider,
   Drawer,
   IconButton,
@@ -23,12 +22,13 @@ import kervLogo from '../assets/kerv-logo.svg';
 import ContentGrid from '../features/gallery/ContentGrid';
 import TierModeModal from '../features/gallery/TierModeModal';
 import { getCategoryOptions, getVisibleContent } from '../services/contentService';
-import { signOutFromCognito } from '../services/authService';
+import { persistSessionProfile, signOutFromCognito } from '../services/authService';
 import {
   setAdPlaybackMode as setAdPlaybackModeAction,
   setSelectedContentId as setSelectedContentIdAction,
   setTierSelection as setTierSelectionAction,
 } from '../store/selectionStore';
+import { updateUserProfile } from '../store/authStore';
 
 function GlassSection({ children, className = '', ...props }) {
   const combinedClassName = className ? `glass-section ${className}` : 'glass-section';
@@ -48,15 +48,14 @@ export default function ContentGalleryPage() {
   const [selectedContentId, setSelectedContentId] = useState(null);
   const [menuAnchor, setMenuAnchor] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profileForm, setProfileForm] = useState({ name: '', email: '' });
   const [demoStartDialogOpen, setDemoStartDialogOpen] = useState(false);
-  const [tierSelection, setTierSelection] = useState('Categorical Product Match');
+  const [tierSelection, setTierSelection] = useState('Tier 1');
   const [adPlaybackMode, setAdPlaybackMode] = useState('CTA Pause');
   const categoryOptions = useMemo(() => getCategoryOptions(), []);
   const visibleContent = useMemo(() => getVisibleContent(category), [category]);
   const displayName = user?.name || 'KERV User';
   const displayEmail = user?.email || 'Pending email claim';
-  const displayOrganization = user?.organization || 'KERV Sales Demo';
-  const accessBadges = Array.isArray(user?.access) && user.access.length > 0 ? user.access : ['Authorized User'];
 
   const handleOpenSelection = (contentId) => {
     setSelectedContentId(contentId);
@@ -66,6 +65,39 @@ export default function ContentGalleryPage() {
   const handleLogout = () => {
     setMenuAnchor(null);
     signOutFromCognito();
+  };
+
+  const handleOpenProfile = () => {
+    setMenuAnchor(null);
+    setProfileForm({
+      name: displayName,
+      email: displayEmail,
+    });
+    setProfileOpen(true);
+  };
+
+  const handleCloseProfile = () => {
+    setProfileOpen(false);
+    setProfileForm({ name: '', email: '' });
+  };
+
+  const handleProfileFieldChange = (event) => {
+    const { name, value } = event.target;
+    setProfileForm((current) => ({
+      ...current,
+      [name]: value,
+    }));
+  };
+
+  const handleSaveProfile = () => {
+    const nextProfile = {
+      name: profileForm.name.trim() || displayName,
+      email: profileForm.email.trim() || displayEmail,
+    };
+
+    persistSessionProfile(nextProfile);
+    dispatch(updateUserProfile(nextProfile));
+    handleCloseProfile();
   };
 
   const handleStart = () => {
@@ -106,16 +138,13 @@ export default function ContentGalleryPage() {
           </Box>
           <Divider />
           <MenuItem
-            onClick={() => {
-              setMenuAnchor(null);
-              setProfileOpen(true);
-            }}
+            onClick={handleOpenProfile}
             className="dashboard-user-menu__item"
           >
             <ListItemIcon>
               <BadgeOutlinedIcon fontSize="small" />
             </ListItemIcon>
-            Session details
+            Profile
           </MenuItem>
           <MenuItem onClick={handleLogout} className="dashboard-user-menu__item">
             <ListItemIcon>
@@ -125,36 +154,22 @@ export default function ContentGalleryPage() {
           </MenuItem>
         </Menu>
 
-        <Drawer open={profileOpen} onClose={() => setProfileOpen(false)} anchor="right" classes={{ paper: 'dashboard-profile-drawer' }}>
+        <Drawer open={profileOpen} onClose={handleCloseProfile} anchor="right" classes={{ paper: 'dashboard-profile-drawer' }}>
           <Box className="dashboard-profile-drawer__content">
-            <Typography className="dashboard-profile-dialog__title">Cognito session</Typography>
+            <Typography className="dashboard-profile-dialog__title">Profile</Typography>
 
             <Stack spacing={2.25} className="dashboard-profile-drawer__fields">
-              <TextField label="Name" value={displayName} fullWidth InputProps={{ readOnly: true }} />
-              <TextField label="Email" value={displayEmail} fullWidth InputProps={{ readOnly: true }} />
-              <TextField label="Organization" value={displayOrganization} fullWidth InputProps={{ readOnly: true }} />
-              <Box>
-                <Typography sx={{ mb: 1, fontSize: 13, fontWeight: 700, color: '#52607c', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                  Access groups
-                </Typography>
-                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                  {accessBadges.map((badge) => (
-                    <Chip key={badge} label={badge} />
-                  ))}
-                </Stack>
-              </Box>
-              <Typography className="dashboard-profile-drawer__notice">
-                User identity is managed by Cognito Hosted UI. If profile values need to change, update the Cognito user instead of editing them in the app.
-              </Typography>
+              <TextField label="Name" name="name" value={profileForm.name} onChange={handleProfileFieldChange} fullWidth />
+              <TextField label="Email" name="email" type="email" value={profileForm.email} onChange={handleProfileFieldChange} fullWidth />
             </Stack>
           </Box>
 
           <Box className="dashboard-profile-dialog__actions">
-            <Button variant="text" onClick={() => setProfileOpen(false)}>
-              Close
+            <Button variant="text" onClick={handleCloseProfile}>
+              Cancel
             </Button>
-            <Button variant="contained" onClick={handleLogout}>
-              Sign out
+            <Button variant="contained" onClick={handleSaveProfile}>
+              Save
             </Button>
           </Box>
         </Drawer>

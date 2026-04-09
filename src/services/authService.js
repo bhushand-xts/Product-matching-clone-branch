@@ -242,19 +242,6 @@ const postCognitoJson = async (target, body) => {
   return payload;
 };
 
-const postCognitoUserJson = async (target, accessToken, body = {}) => {
-  if (!accessToken) {
-    throw new Error('Your session is missing an access token. Please sign in again.');
-  }
-
-  const response = await postCognitoJson(target, {
-    AccessToken: accessToken,
-    ...body,
-  });
-
-  return response;
-};
-
 const exchangeToken = async (params) => {
   const config = getCognitoConfig();
   return postFormUrlEncoded(`${config.domain}/oauth2/token`, params);
@@ -445,47 +432,4 @@ export const signOutFromCognito = () => {
   url.searchParams.set('client_id', config.clientId);
   url.searchParams.set('logout_uri', config.logoutUri);
   window.location.assign(url.toString());
-};
-
-export const updateCurrentUserProfile = async (session, updates = {}) => {
-  const attributes = [];
-
-  if (typeof updates.name === 'string') {
-    attributes.push({ Name: 'name', Value: updates.name.trim() });
-  }
-
-  if (typeof updates.email === 'string') {
-    attributes.push({ Name: 'email', Value: updates.email.trim() });
-  }
-
-  if (attributes.length === 0) {
-    throw new Error('There are no profile changes to save.');
-  }
-
-  const response = await postCognitoUserJson('AWSCognitoIdentityProviderService.UpdateUserAttributes', session?.accessToken, {
-    UserAttributes: attributes,
-  });
-
-  const updatedSession = persistSessionProfile({
-    ...(typeof updates.name === 'string' ? { name: updates.name.trim() } : {}),
-    ...(typeof updates.email === 'string' ? { email: updates.email.trim(), emailVerified: false } : {}),
-  });
-
-  return {
-    session: updatedSession,
-    codeDeliveryDetails: response.CodeDeliveryDetailsList || [],
-  };
-};
-
-export const verifyCurrentUserAttribute = async (session, attributeName, code) => {
-  await postCognitoUserJson('AWSCognitoIdentityProviderService.VerifyUserAttribute', session?.accessToken, {
-    AttributeName: attributeName,
-    Code: code,
-  });
-
-  if (attributeName === 'email') {
-    return persistSessionProfile({ emailVerified: true });
-  }
-
-  return readStoredSession();
 };

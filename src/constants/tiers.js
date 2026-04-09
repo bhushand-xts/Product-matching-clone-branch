@@ -1,7 +1,5 @@
 export const tiers = [
-  'Assets Summary',
-  'Basic Scene',
-  'Advanced Scene',
-  'Categorical Product Match',
-  'Exact Product Match',
+  'Tier 1',
+  'Tier 2',
+  'Tier 3',
 ];

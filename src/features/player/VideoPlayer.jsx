@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Accordion,
   AccordionDetails,
@@ -25,12 +25,12 @@ import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
 import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined';
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
-import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { playModes } from '../../constants/playModes';
 import { appRoutes } from '../../constants/routes';
 import { tiers } from '../../constants/tiers';
+import { fetchTierJsonText } from '../../services/tierJsonService';
 import { setAdPlaybackMode, setTierSelection } from '../../store/selectionStore';
 
 const panelConfig = [
@@ -39,11 +39,11 @@ const panelConfig = [
   { key: 'json', label: 'JSON', icon: CodeOutlinedIcon },
 ];
 
-const taxonomyScenes = [
+const fallbackTaxonomyScenes = [
   {
     title: 'Scene 1',
-    range: '0:00',
-    emotion: 'Emotion (0.74)',
+    taxonomyLabel: 'Emotion',
+    taxonomyValue: 'Emotion (0.74)',
     considered: 'Curiosity, Uplifting, Unknown',
     reasoning:
       'A logo/title card paired with dreamy music conveys a serene, dreamy setup rather than an active narrative emotion.',
@@ -52,8 +52,8 @@ const taxonomyScenes = [
   },
   {
     title: 'Scene 2',
-    range: '5:20',
-    emotion: 'Focused (0.81)',
+    taxonomyLabel: 'Emotion',
+    taxonomyValue: 'Focused (0.81)',
     considered: 'Determined, Calm, Unknown',
     reasoning: 'Long stable shots and low-motion framing suggest concentration and task-oriented behavior.',
     textData: 'Wall Paint',
@@ -61,8 +61,8 @@ const taxonomyScenes = [
   },
   {
     title: 'Scene 3',
-    range: '12:45',
-    emotion: 'Uplifting (0.77)',
+    taxonomyLabel: 'Emotion',
+    taxonomyValue: 'Uplifting (0.77)',
     considered: 'Positive, Bright, Unknown',
     reasoning: 'The color lift and reveal-style composition signal a positive transition and elevated mood.',
     textData: 'Storage Bin',
@@ -70,7 +70,7 @@ const taxonomyScenes = [
   },
 ];
 
-const productMatches = [
+const fallbackProductMatches = [
   {
     title: 'Bed',
     description: 'Sturdy and stylish, holds a vast collection of books.',
@@ -109,45 +109,236 @@ const productMatches = [
   },
 ];
 
-const jsonData = `Scene 1 @ 00:00
-{
-  "video_id": "cabbcae2-d527-406c-abbd-a5cc0269bbab",
-  "ext_id": "scene-1",
-  "duration_in_seconds": 320,
-  "aspect_ratio": "16:9",
-  "video_metadata": {
-    "scene": "Scene 1",
-    "sentiment_analysis": [
-      {
-        "name": "Emotion",
-        "count": 185,
-        "screen_time": 320
-      }
-    ],
-    "text_data": "Mox",
-    "considered": "Curiosity, Uplifting, Unknown"
-  }
-}
+const defaultTaxonomyOptions = ['Emotion', 'Objects', 'Music'];
 
-Scene 2 @ 05:20
-{
-  "video_id": "cabbcae2-d527-406c-abbd-a5cc0269bbab",
-  "ext_id": "scene-2",
-  "duration_in_seconds": 300,
-  "aspect_ratio": "16:9",
-  "video_metadata": {
-    "scene": "Scene 2",
-    "sentiment_analysis": [
-      {
-        "name": "Emotion",
-        "count": 164,
-        "screen_time": 300
-      }
-    ],
-    "text_data": "Wall Paint",
-    "considered": "Determined, Calm, Unknown"
+const getValueAtPath = (source, path) =>
+  String(path)
+    .split('.')
+    .reduce((current, key) => (current && current[key] !== undefined ? current[key] : undefined), source);
+
+const getFirstDefinedValue = (source, paths, fallback = undefined) => {
+  for (const path of paths) {
+    const value = getValueAtPath(source, path);
+    if (value !== undefined && value !== null && value !== '') {
+      return value;
+    }
   }
-}`;
+
+  return fallback;
+};
+
+const formatTimestamp = (totalSeconds) => {
+  if (!Number.isFinite(totalSeconds)) {
+    return '00:00';
+  }
+
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  const seconds = safeSeconds % 60;
+
+  if (hours > 0) {
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+};
+
+const parseTimeToSeconds = (value) => {
+  if (typeof value === 'number') {
+    return value;
+  }
+
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+
+  const cleanedValue = value.trim();
+
+  if (!cleanedValue) {
+    return undefined;
+  }
+
+  if (/^\d+(\.\d+)?$/.test(cleanedValue)) {
+    return Number(cleanedValue);
+  }
+
+  const parts = cleanedValue.split(':').map((part) => Number(part));
+
+  if (parts.some((part) => Number.isNaN(part))) {
+    return undefined;
+  }
+
+  return parts.reduce((total, part) => (total * 60) + part, 0);
+};
+
+const toDisplayConfidence = (value) => {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
+    return '';
+  }
+
+  return value <= 1 ? value.toFixed(2) : String(value);
+};
+
+const getScenesFromPayload = (payload) => {
+  const directScenes = getFirstDefinedValue(payload, ['Scenes', 'scenes'], []);
+
+  if (Array.isArray(directScenes) && directScenes.length > 0) {
+    return directScenes;
+  }
+
+  return [];
+};
+
+const getSceneStartSeconds = (scene, fallbackSeconds = 0) => {
+  const numericValue = getFirstDefinedValue(scene, [
+    'startTime',
+    'start_time',
+    'start_seconds',
+    'start',
+    'midTime',
+  ]);
+
+  const parsedNumeric = parseTimeToSeconds(numericValue);
+
+  if (parsedNumeric !== undefined) {
+    return parsedNumeric;
+  }
+
+  const timecodeValue = getFirstDefinedValue(scene, [
+    'startTimecode',
+    'start_timecode',
+    'video_metadata.startTimecode',
+    'video_metadata.start_timecode',
+  ]);
+
+  return parseTimeToSeconds(timecodeValue) ?? fallbackSeconds;
+};
+
+const getSceneMetadata = (scene) =>
+  getFirstDefinedValue(scene, ['video_metadata', 'videoMetadata', 'metadata'], {});
+
+const getSceneSentimentEntries = (scene) => {
+  const metadata = getSceneMetadata(scene);
+  const entries = getFirstDefinedValue(scene, [
+    'video_metadata.sentiment_analysis',
+    'videoMetadata.sentimentAnalysis',
+    'sentiment_analysis',
+    'sentimentAnalysis',
+    'taxonomies',
+    'video_metadata.taxonomies',
+  ], []);
+
+  if (Array.isArray(entries) && entries.length > 0) {
+    return entries;
+  }
+
+  const metadataEntries = getFirstDefinedValue(metadata, [
+    'sentiment_analysis',
+    'sentimentAnalysis',
+    'taxonomies',
+  ], []);
+
+  return Array.isArray(metadataEntries) ? metadataEntries : [];
+};
+
+const getTaxonomyOptionsFromScenes = (scenes) => {
+  const names = Array.from(
+    new Set(
+      scenes
+        .flatMap((scene) => getSceneSentimentEntries(scene))
+        .map((entry) => getFirstDefinedValue(entry, ['name', 'label', 'type', 'taxonomy'], ''))
+        .filter(Boolean),
+    ),
+  );
+
+  return names.length > 0 ? names : defaultTaxonomyOptions;
+};
+
+const normalizeTaxonomyScenes = (payload, selectedTaxonomy) => {
+  const scenes = getScenesFromPayload(payload);
+
+  if (scenes.length === 0) {
+    return fallbackTaxonomyScenes.map((scene, index) => ({
+      ...scene,
+      startSeconds: index * 300,
+      endSeconds: (index + 1) * 300,
+    }));
+  }
+
+  return scenes.map((scene, index) => {
+    const startSeconds = getSceneStartSeconds(scene, index * 300);
+    const metadata = getSceneMetadata(scene);
+    const entries = getSceneSentimentEntries(scene);
+    const selectedEntry =
+      entries.find((entry) => {
+        const entryName = String(getFirstDefinedValue(entry, ['name', 'label', 'type', 'taxonomy'], '')).toLowerCase();
+        return entryName === String(selectedTaxonomy).toLowerCase();
+      }) || entries[0];
+
+    const entryName = getFirstDefinedValue(selectedEntry, ['name', 'label', 'type', 'taxonomy'], selectedTaxonomy);
+    const entryScore = getFirstDefinedValue(selectedEntry, ['confidence', 'score', 'value', 'screen_time_percentage']);
+    const displayScore = typeof entryScore === 'number' ? ` (${toDisplayConfidence(entryScore)})` : '';
+
+    return {
+      title: `Scene ${index + 1}`,
+      taxonomyLabel: entryName || selectedTaxonomy,
+      taxonomyValue: `${entryName || selectedTaxonomy}${displayScore}`,
+      considered: getFirstDefinedValue(metadata, ['considered', 'candidates', 'considered_labels'], 'N/A'),
+      reasoning: getFirstDefinedValue(metadata, ['reasoning', 'analysis_reasoning', 'summary'], 'N/A'),
+      textData: getFirstDefinedValue(metadata, ['text_data', 'textData', 'ocr_text'], 'N/A'),
+      musicEmotion: getFirstDefinedValue(metadata, ['music_emotion', 'musicEmotion', 'audio_emotion'], 'N/A'),
+      startSeconds,
+      endSeconds: undefined,
+    };
+  }).map((scene, index, array) => ({
+    ...scene,
+    endSeconds: array[index + 1]?.startSeconds ?? Number.MAX_SAFE_INTEGER,
+  }));
+};
+
+const getSceneProductEntries = (scene) => {
+  const metadata = getSceneMetadata(scene);
+  const candidateArrays = [
+    getFirstDefinedValue(scene, ['products', 'product_matches', 'productMatches', 'matched_products', 'matchedProducts'], []),
+    getFirstDefinedValue(metadata, ['products', 'product_matches', 'productMatches', 'matched_products', 'matchedProducts'], []),
+  ];
+
+  const firstMatch = candidateArrays.find((items) => Array.isArray(items) && items.length > 0);
+  return Array.isArray(firstMatch) ? firstMatch : [];
+};
+
+const normalizeProducts = (payload, fallbackImage) => {
+  const scenes = getScenesFromPayload(payload);
+  const derivedProducts = scenes.flatMap((scene, sceneIndex) => {
+    const startSeconds = getSceneStartSeconds(scene, sceneIndex * 300);
+    const products = getSceneProductEntries(scene);
+
+    return products.map((product, productIndex) => ({
+      title: getFirstDefinedValue(product, ['title', 'name', 'product_name', 'productName', 'label'], `Product ${productIndex + 1}`),
+      description: getFirstDefinedValue(product, ['description', 'reasoning', 'summary', 'copy'], 'No product description available.'),
+      image: getFirstDefinedValue(product, ['image', 'thumbnail', 'image_url', 'imageUrl'], fallbackImage),
+      scene: `Scene ${sceneIndex + 1} - ${formatTimestamp(startSeconds)}`,
+      startSeconds,
+      endSeconds: undefined,
+      sceneIndex,
+    }));
+  });
+
+  if (derivedProducts.length === 0) {
+    return fallbackProductMatches.map((product, index) => ({
+      ...product,
+      startSeconds: index < 3 ? 0 : 320,
+      endSeconds: index < 3 ? 320 : Number.MAX_SAFE_INTEGER,
+      sceneIndex: index < 3 ? 0 : 1,
+    }));
+  }
+
+  return derivedProducts.map((product, index, array) => ({
+    ...product,
+    endSeconds: array[index + 1]?.startSeconds ?? Number.MAX_SAFE_INTEGER,
+  }));
+};
 
 function PanelToggleButton({ label, icon, active, onClick }) {
   const PanelIcon = icon;
@@ -164,21 +355,25 @@ function PanelToggleButton({ label, icon, active, onClick }) {
   );
 }
 
-function TaxonomyContent() {
+function TaxonomyContent({ taxonomyOptions, selectedTaxonomy, onTaxonomyChange, taxonomyScenes, sceneRefs }) {
   return (
     <>
-      <TextField select fullWidth size="small" label="Taxonomies" defaultValue="Emotion">
-        <MenuItem value="Emotion">Emotion</MenuItem>
-        <MenuItem value="Objects">Objects</MenuItem>
-        <MenuItem value="Music">Music</MenuItem>
+      <TextField select fullWidth size="small" label="Taxonomies" value={selectedTaxonomy} onChange={(event) => onTaxonomyChange(event.target.value)}>
+        {taxonomyOptions.map((option) => (
+          <MenuItem key={option} value={option}>{option}</MenuItem>
+        ))}
       </TextField>
 
       <Box className="vp-taxonomy-list">
-        {taxonomyScenes.map((scene) => (
-          <Box key={scene.title} className="vp-taxonomy-scene">
+        {taxonomyScenes.map((scene, index) => (
+          <Box key={`${scene.title}-${index}`} className="vp-taxonomy-scene" ref={(element) => {
+            if (sceneRefs) {
+              sceneRefs.current[index] = element;
+            }
+          }}>
             <Typography className="vp-taxonomy-scene__hero">{scene.title}</Typography>
-            <Typography className="vp-taxonomy-label">Emotion</Typography>
-            <Typography className="vp-taxonomy-pill">{scene.emotion}</Typography>
+            <Typography className="vp-taxonomy-label">{scene.taxonomyLabel}</Typography>
+            <Typography className="vp-taxonomy-pill">{scene.taxonomyValue}</Typography>
             <Typography className="vp-taxonomy-label">Considered:</Typography>
             <Typography className="vp-taxonomy-copy">{scene.considered}</Typography>
             <Typography className="vp-taxonomy-label">Reasoning:</Typography>
@@ -194,11 +389,15 @@ function TaxonomyContent() {
   );
 }
 
-function ProductContent() {
+function ProductContent({ products, productRefs }) {
   return (
     <Box className="vp-product-list">
-      {productMatches.map((product) => (
-        <Box key={product.title} className="vp-product-card">
+      {products.map((product, index) => (
+        <Box key={`${product.title}-${index}`} className="vp-product-card" ref={(element) => {
+          if (productRefs) {
+            productRefs.current[index] = element;
+          }
+        }}>
           <Box component="img" src={product.image} alt={product.title} className="vp-product-card__image" />
           <Box className="vp-product-card__content">
             <Typography className="vp-product-card__title">{product.title}</Typography>
@@ -211,11 +410,24 @@ function ProductContent() {
   );
 }
 
-function JsonContent() {
-  return <Box component="pre" className="vp-json-block">{jsonData}</Box>;
+function JsonContent({ jsonText }) {
+  return <Box component="pre" className="vp-json-block">{jsonText}</Box>;
 }
 
-function SidePanel({ panelKey, title, onClose, onExpand }) {
+function SidePanel({
+  panelKey,
+  title,
+  onClose,
+  onExpand,
+  jsonText,
+  taxonomyOptions,
+  selectedTaxonomy,
+  onTaxonomyChange,
+  taxonomyScenes,
+  sceneRefs,
+  products,
+  productRefs,
+}) {
   if (panelKey === 'taxonomy') {
     return (
       <Box className="vp-side-panel">
@@ -235,7 +447,13 @@ function SidePanel({ panelKey, title, onClose, onExpand }) {
         </Box>
 
         <Box className="vp-side-panel__body">
-          <TaxonomyContent />
+          <TaxonomyContent
+            taxonomyOptions={taxonomyOptions}
+            selectedTaxonomy={selectedTaxonomy}
+            onTaxonomyChange={onTaxonomyChange}
+            taxonomyScenes={taxonomyScenes}
+            sceneRefs={sceneRefs}
+          />
         </Box>
       </Box>
     );
@@ -260,7 +478,7 @@ function SidePanel({ panelKey, title, onClose, onExpand }) {
         </Box>
 
         <Box className="vp-side-panel__body">
-          <ProductContent />
+          <ProductContent products={products} productRefs={productRefs} />
         </Box>
       </Box>
     );
@@ -287,7 +505,7 @@ function SidePanel({ panelKey, title, onClose, onExpand }) {
       </Box>
 
       <Box className="vp-side-panel__body">
-        <JsonContent />
+        <JsonContent jsonText={jsonText} />
       </Box>
     </Box>
   );
@@ -296,12 +514,86 @@ function SidePanel({ panelKey, title, onClose, onExpand }) {
 export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) {
   const navigate = useNavigate();
   const dispatch = useDispatch();
+  const videoRef = useRef(null);
+  const sceneRefs = useRef([]);
+  const productRefs = useRef([]);
   const [topExpanded, setTopExpanded] = useState(true);
   const [openPanels, setOpenPanels] = useState([]);
   const [expandedPanelKey, setExpandedPanelKey] = useState(null);
+  const [jsonText, setJsonText] = useState('Loading JSON...');
+  const [jsonPayload, setJsonPayload] = useState(null);
+  const [selectedTaxonomy, setSelectedTaxonomy] = useState('Emotion');
+  const [videoTime, setVideoTime] = useState(0);
 
   const activePanels = useMemo(() => panelConfig.filter((panel) => openPanels.includes(panel.key)), [openPanels]);
   const expandedPanel = panelConfig.find((panel) => panel.key === expandedPanelKey) ?? null;
+  const taxonomyOptions = useMemo(() => getTaxonomyOptionsFromScenes(getScenesFromPayload(jsonPayload)), [jsonPayload]);
+  const taxonomyScenes = useMemo(
+    () => normalizeTaxonomyScenes(jsonPayload, selectedTaxonomy),
+    [jsonPayload, selectedTaxonomy],
+  );
+  const productMatches = useMemo(
+    () => normalizeProducts(jsonPayload, content?.thumbnail),
+    [jsonPayload, content?.thumbnail],
+  );
+  const activeSceneIndex = useMemo(
+    () => taxonomyScenes.findIndex((scene) => videoTime >= scene.startSeconds && videoTime < scene.endSeconds),
+    [taxonomyScenes, videoTime],
+  );
+  const activeProductIndex = useMemo(
+    () => productMatches.findIndex((product) => videoTime >= product.startSeconds && videoTime < product.endSeconds),
+    [productMatches, videoTime],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadTierJson = async () => {
+      setJsonText('Loading JSON...');
+
+      try {
+        const nextJsonResult = await fetchTierJsonText(tierSelection);
+
+        if (!cancelled) {
+          setJsonPayload(nextJsonResult.payload);
+          setJsonText(nextJsonResult.text || 'JSON URL is not configured.');
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setJsonPayload(null);
+          setJsonText(error instanceof Error ? error.message : 'Unable to load JSON.');
+        }
+      }
+    };
+
+    loadTierJson();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tierSelection]);
+
+  useEffect(() => {
+    if (!taxonomyOptions.includes(selectedTaxonomy)) {
+      setSelectedTaxonomy(taxonomyOptions[0] || 'Emotion');
+    }
+  }, [selectedTaxonomy, taxonomyOptions]);
+
+  useEffect(() => {
+    const activeSceneElement = sceneRefs.current[activeSceneIndex];
+
+    if (activeSceneElement) {
+      activeSceneElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [activeSceneIndex]);
+
+  useEffect(() => {
+    const activeProductElement = productRefs.current[activeProductIndex];
+
+    if (activeProductElement) {
+      activeProductElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [activeProductIndex]);
 
   const handleTierChange = (value) => {
     dispatch(setTierSelection(value));
@@ -369,22 +661,21 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
         <Box className="vp-player-area">
           <Box className="vp-video-shell">
             <Box className="vp-video-frame">
-              <Box component="img" src={content?.thumbnail} alt={content?.title || 'Selected content'} className="vp-video-image" />
-              <Box className="vp-video-cta" />
-              <Box className="vp-progress-wrap">
-                <Box className="vp-progress-track" />
-                <Box className="vp-progress-fill" />
-                <Box className="vp-progress-thumb" />
-              </Box>
-              <Box className="vp-controls-footer">
-                <Box className="vp-controls-footer__left">
-                  <PlayArrowRoundedIcon sx={{ fontSize: 24 }} />
-                  <Typography className="vp-controls-time">04:31 / 32:20</Typography>
-                </Box>
-                <Box className="vp-controls-footer__right">
-                  <VolumeUpOutlinedIcon fontSize="small" />
-                </Box>
-              </Box>
+              {content?.video ? (
+                <video
+                  ref={videoRef}
+                  src={content.video}
+                  poster={content?.thumbnail}
+                  className="vp-video-image"
+                  controls
+                  playsInline
+                  preload="metadata"
+                  onTimeUpdate={(event) => setVideoTime(event.currentTarget.currentTime || 0)}
+                />
+              ) : (
+                <Box component="img" src={content?.thumbnail} alt={content?.title || 'Selected content'} className="vp-video-image" />
+              )}
+              {!content?.video ? <Box className="vp-video-cta" /> : null}
             </Box>
           </Box>
 
@@ -410,6 +701,14 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
             title={panel.label}
             onClose={() => togglePanel(panel.key)}
             onExpand={() => setExpandedPanelKey(panel.key)}
+            jsonText={jsonText}
+            taxonomyOptions={taxonomyOptions}
+            selectedTaxonomy={selectedTaxonomy}
+            onTaxonomyChange={setSelectedTaxonomy}
+            taxonomyScenes={taxonomyScenes}
+            sceneRefs={sceneRefs}
+            products={productMatches}
+            productRefs={productRefs}
           />
         ))}
       </Box>
@@ -441,9 +740,16 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
               </Box>
             </Box>
             <Box className="vp-modal__body">
-              {expandedPanel.key === 'taxonomy' && <TaxonomyContent />}
-              {expandedPanel.key === 'products' && <ProductContent />}
-              {expandedPanel.key === 'json' && <JsonContent />}
+              {expandedPanel.key === 'taxonomy' && (
+                <TaxonomyContent
+                  taxonomyOptions={taxonomyOptions}
+                  selectedTaxonomy={selectedTaxonomy}
+                  onTaxonomyChange={setSelectedTaxonomy}
+                  taxonomyScenes={taxonomyScenes}
+                />
+              )}
+              {expandedPanel.key === 'products' && <ProductContent products={productMatches} />}
+              {expandedPanel.key === 'json' && <JsonContent jsonText={jsonText} />}
             </Box>
           </Box>
         ) : null}
