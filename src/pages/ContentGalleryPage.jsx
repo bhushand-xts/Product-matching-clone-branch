@@ -16,12 +16,19 @@ import {
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import PersonIcon from '@mui/icons-material/Person';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
+import { appRoutes } from '../constants/routes';
 import kervLogo from '../assets/kerv-logo.svg';
 import ContentGrid from '../features/gallery/ContentGrid';
 import TierModeModal from '../features/gallery/TierModeModal';
 import { getCategoryOptions, getVisibleContent } from '../services/contentService';
 import { signOutFromCognito } from '../services/authService';
+import {
+  setAdPlaybackMode as setAdPlaybackModeAction,
+  setSelectedContentId as setSelectedContentIdAction,
+  setTierSelection as setTierSelectionAction,
+} from '../store/selectionStore';
 
 function GlassSection({ children, className = '', ...props }) {
   const combinedClassName = className ? `glass-section ${className}` : 'glass-section';
@@ -34,6 +41,8 @@ function GlassSection({ children, className = '', ...props }) {
 }
 
 export default function ContentGalleryPage() {
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { user } = useSelector((state) => state.auth);
   const [category, setCategory] = useState('All');
   const [selectedContentId, setSelectedContentId] = useState(null);
@@ -57,6 +66,14 @@ export default function ContentGalleryPage() {
   const handleLogout = () => {
     setMenuAnchor(null);
     signOutFromCognito();
+  };
+
+  const handleStart = () => {
+    dispatch(setSelectedContentIdAction(selectedContentId));
+    dispatch(setTierSelectionAction(tierSelection));
+    dispatch(setAdPlaybackModeAction(adPlaybackMode));
+    setDemoStartDialogOpen(false);
+    navigate(appRoutes.videoPlayer);
   };
 
   return (
@@ -147,7 +164,7 @@ export default function ContentGalleryPage() {
           tierSelection={tierSelection}
           adPlaybackMode={adPlaybackMode}
           onClose={() => setDemoStartDialogOpen(false)}
-          onStart={() => setDemoStartDialogOpen(false)}
+          onStart={handleStart}
           onTierSelectionChange={setTierSelection}
           onAdPlaybackModeChange={setAdPlaybackMode}
         />
