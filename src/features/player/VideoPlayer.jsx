@@ -511,14 +511,15 @@ const downloadJson = (text, filename = 'data.json') => {
   try {
     const pretty = JSON.stringify(JSON.parse(text), null, 2);
     text = pretty;
-  } catch {}
-  const blob = new Blob([text], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  } catch {
+    const blob = new Blob([text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
 };
 
 export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) {
@@ -634,10 +635,10 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
       <Accordion expanded={topExpanded} onChange={(_, expanded) => setTopExpanded(expanded)} className="vp-top-accordion">
         <AccordionSummary expandIcon={<ExpandMoreIcon />} className="vp-top-accordion__summary">
           <Box className="vp-top-accordion__header">
-            <div role="button" tabIndex={0} className="vp-back-btn" onClick={(e) => { e.stopPropagation(); navigate(appRoutes.contentGallery); }} onKeyDown={(e) => e.key === 'Enter' && navigate(appRoutes.contentGallery)}>
+            <button type="button" className="vp-back-btn" onClick={() => navigate(appRoutes.contentGallery)}>
               <ArrowBackIcon sx={{ fontSize: 16 }} />
               Back To Content Selection
-            </div>
+            </button>
             <Typography className="vp-content-title">
               {content?.title ? `VOD. ${String(tierSelection).toUpperCase()} - ${String(adPlaybackMode).toUpperCase()}` : 'VOD PLAYER'}
             </Typography>
