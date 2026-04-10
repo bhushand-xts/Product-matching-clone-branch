@@ -12,16 +12,10 @@ import {
   Typography,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import ShoppingCartOutlinedIcon from '@mui/icons-material/ShoppingCartOutlined';
 import CodeOutlinedIcon from '@mui/icons-material/CodeOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
-import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
-import TvOutlinedIcon from '@mui/icons-material/TvOutlined';
-import FullscreenOutlinedIcon from '@mui/icons-material/FullscreenOutlined';
-import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
 import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined';
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
@@ -410,8 +404,8 @@ function ProductContent({ products, productRefs }) {
   );
 }
 
-function JsonContent({ jsonText }) {
-  return <Box component="pre" className="vp-json-block">{jsonText}</Box>;
+function JsonContent({ jsonText, scrollRef }) {
+  return <Box component="pre" className="vp-json-block" ref={scrollRef}>{jsonText}</Box>;
 }
 
 function SidePanel({
@@ -419,6 +413,8 @@ function SidePanel({
   title,
   onClose,
   onExpand,
+  onDownload,
+  jsonBodyRef,
   jsonText,
   taxonomyOptions,
   selectedTaxonomy,
@@ -492,7 +488,7 @@ function SidePanel({
           <Typography>{title}</Typography>
         </Box>
         <Box className="vp-side-panel__actions">
-          <IconButton size="small">
+          <IconButton size="small" onClick={() => onDownload?.()}>
             <FileDownloadOutlinedIcon fontSize="small" />
           </IconButton>
           <IconButton size="small" onClick={onExpand}>
@@ -505,11 +501,25 @@ function SidePanel({
       </Box>
 
       <Box className="vp-side-panel__body">
-        <JsonContent jsonText={jsonText} />
+        <JsonContent jsonText={jsonText} scrollRef={jsonBodyRef} />
       </Box>
     </Box>
   );
 }
+
+const downloadJson = (text, filename = 'data.json') => {
+  try {
+    const pretty = JSON.stringify(JSON.parse(text), null, 2);
+    text = pretty;
+  } catch {}
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+};
 
 export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) {
   const navigate = useNavigate();
@@ -517,6 +527,7 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
   const videoRef = useRef(null);
   const sceneRefs = useRef([]);
   const productRefs = useRef([]);
+  const jsonBodyRef = useRef(null);
   const [topExpanded, setTopExpanded] = useState(true);
   const [openPanels, setOpenPanels] = useState([]);
   const [expandedPanelKey, setExpandedPanelKey] = useState(null);
@@ -574,10 +585,11 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
   }, [tierSelection]);
 
   useEffect(() => {
-    if (!taxonomyOptions.includes(selectedTaxonomy)) {
-      setSelectedTaxonomy(taxonomyOptions[0] || 'Emotion');
+    if (taxonomyOptions.length > 0 && !taxonomyOptions.includes(selectedTaxonomy)) {
+      setSelectedTaxonomy(taxonomyOptions[0]);
     }
-  }, [selectedTaxonomy, taxonomyOptions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taxonomyOptions]);
 
   useEffect(() => {
     const activeSceneElement = sceneRefs.current[activeSceneIndex];
@@ -594,6 +606,16 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
       activeProductElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }, [activeProductIndex]);
+
+  useEffect(() => {
+    const container = jsonBodyRef.current;
+    const video = videoRef.current;
+    if (!container || !video || !video.duration || video.paused) return;
+    const progress = videoTime / video.duration;
+    const maxScroll = container.scrollHeight - container.clientHeight;
+    if (maxScroll <= 0) return;
+    container.scrollTo({ top: progress * maxScroll, behavior: 'smooth' });
+  }, [videoTime]);
 
   const handleTierChange = (value) => {
     dispatch(setTierSelection(value));
@@ -612,10 +634,10 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
       <Accordion expanded={topExpanded} onChange={(_, expanded) => setTopExpanded(expanded)} className="vp-top-accordion">
         <AccordionSummary expandIcon={<ExpandMoreIcon />} className="vp-top-accordion__summary">
           <Box className="vp-top-accordion__header">
-            <button type="button" className="vp-back-btn" onClick={() => navigate(appRoutes.contentGallery)}>
+            <div role="button" tabIndex={0} className="vp-back-btn" onClick={(e) => { e.stopPropagation(); navigate(appRoutes.contentGallery); }} onKeyDown={(e) => e.key === 'Enter' && navigate(appRoutes.contentGallery)}>
               <ArrowBackIcon sx={{ fontSize: 16 }} />
               Back To Content Selection
-            </button>
+            </div>
             <Typography className="vp-content-title">
               {content?.title ? `VOD. ${String(tierSelection).toUpperCase()} - ${String(adPlaybackMode).toUpperCase()}` : 'VOD PLAYER'}
             </Typography>
@@ -701,6 +723,8 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
             title={panel.label}
             onClose={() => togglePanel(panel.key)}
             onExpand={() => setExpandedPanelKey(panel.key)}
+            onDownload={() => downloadJson(jsonText, `${content?.title || 'data'}.json`)}
+            jsonBodyRef={panel.key === 'json' ? jsonBodyRef : undefined}
             jsonText={jsonText}
             taxonomyOptions={taxonomyOptions}
             selectedTaxonomy={selectedTaxonomy}
@@ -730,7 +754,7 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
               </Box>
               <Box className="vp-side-panel__actions">
                 {expandedPanel.key === 'json' && (
-                  <IconButton size="small">
+                  <IconButton size="small" onClick={() => downloadJson(jsonText, `${content?.title || 'data'}.json`)}>
                     <FileDownloadOutlinedIcon fontSize="small" />
                   </IconButton>
                 )}

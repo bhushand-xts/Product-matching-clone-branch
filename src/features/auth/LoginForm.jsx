@@ -178,7 +178,7 @@ export default function LoginForm() {
       const message = loginError.message || 'Unable to sign in.';
 
       // Some Cognito app clients allow only managed login / hosted UI flows.
-      if (message.includes('USER_PASSWORD_AUTH flow not enabled for this client')) {
+      if (message.includes('USER_PASSWORD_AUTH flow enabled for this client')) {
         try {
           await startHostedLogin();
           return;
@@ -296,7 +296,7 @@ export default function LoginForm() {
         <Box className="prototype-login__accent" aria-hidden="true" />
       </Box>
 
-      <Dialog open={Boolean(challengeState)} onClose={() => {}} fullWidth maxWidth="xs">
+      <Dialog open={Boolean(challengeState)} onClose={() => { }} fullWidth maxWidth="xs">
         <DialogTitle>Update your password</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
