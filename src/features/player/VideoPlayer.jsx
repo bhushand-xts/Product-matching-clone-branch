@@ -485,7 +485,7 @@ function SidePanel({
           <IconButton size="small" onClick={onExpand}>
             <CropFreeIcon fontSize="small" />
           </IconButton>
-          <IconButton size="small">
+          <IconButton size="small" onClick={onDownload}>
             <FileDownloadOutlinedIcon fontSize="small" />
           </IconButton>
           <IconButton size="small" onClick={onClose}>
@@ -502,18 +502,19 @@ function SidePanel({
 }
 
 const downloadJson = (text, filename = 'data.json') => {
+  let content = text;
   try {
-    const pretty = JSON.stringify(JSON.parse(text), null, 2);
-    text = pretty;
+    content = JSON.stringify(JSON.parse(text), null, 2);
   } catch {
-    const blob = new Blob([text], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    // use raw text if not valid JSON
   }
+  const blob = new Blob([content], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
 };
 
 export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) {
@@ -581,7 +582,6 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
 
   useEffect(() => {
     if (!taxonomyOptions.includes(selectedTaxonomy)) {
-      // eslint-disable-next-line react-hooks/exhaustive-deps
       setSelectedTaxonomy(taxonomyOptions[0] || 'Emotion');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -715,6 +715,7 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
                 title={panel.label}
                 onClose={() => togglePanel(panel.key)}
                 onExpand={() => setExpandedPanelKey(panel.key)}
+                onDownload={() => downloadJson(jsonText, `${content?.title || 'data'}.json`)}
                 jsonText={jsonText}
                 taxonomyOptions={taxonomyOptions}
                 selectedTaxonomy={selectedTaxonomy}
