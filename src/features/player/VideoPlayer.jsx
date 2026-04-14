@@ -8,12 +8,12 @@ import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import CropFreeIcon from '@mui/icons-material/CropFree';
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
-import { useSelectionStore } from '../../store/selectionStore';
 import { useNavigate } from 'react-router-dom';
 import { playModes } from '../../constants/playModes';
 import { appRoutes } from '../../constants/routes';
 import { tiers } from '../../constants/tiers';
 import { fetchTierJsonText } from '../../services/tierJsonService';
+import { useSelectionStore } from '../../store/selectionStore';
 
 const panelConfig = [
   { key: 'taxonomy', label: 'Taxonomies', icon: null },
@@ -501,14 +501,9 @@ function SidePanel({
   );
 }
 
-const downloadJson = (text, filename = 'data.json') => {
-  let content = text;
-  try {
-    content = JSON.stringify(JSON.parse(text), null, 2);
-  } catch {
-    // use raw text if not valid JSON
-  }
-  const blob = new Blob([content], { type: 'application/json' });
+const downloadJson = (data, filename = 'data.json') => {
+  const text = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  const blob = new Blob([text], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -582,6 +577,7 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
 
   useEffect(() => {
     if (!taxonomyOptions.includes(selectedTaxonomy)) {
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       setSelectedTaxonomy(taxonomyOptions[0] || 'Emotion');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -715,8 +711,9 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
                 title={panel.label}
                 onClose={() => togglePanel(panel.key)}
                 onExpand={() => setExpandedPanelKey(panel.key)}
-                onDownload={() => downloadJson(jsonText, `${content?.title || 'data'}.json`)}
+                onDownload={() => downloadJson(jsonPayload, `${content?.title || 'data'}.json`)}
                 jsonText={jsonText}
+                jsonBodyRef={jsonBodyRef}
                 taxonomyOptions={taxonomyOptions}
                 selectedTaxonomy={selectedTaxonomy}
                 onTaxonomyChange={setSelectedTaxonomy}
@@ -759,7 +756,7 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
               </Box>
               <Box className="vp-side-panel__actions">
                 {expandedPanel.key === 'json' && (
-                  <IconButton size="small" onClick={() => downloadJson(jsonText, `${content?.title || 'data'}.json`)}>
+                  <IconButton size="small" onClick={() => downloadJson(jsonPayload, `${content?.title || 'data'}.json`)}>
                     <FileDownloadOutlinedIcon fontSize="small" />
                   </IconButton>
                 )}
