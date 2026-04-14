@@ -1,12 +1,3 @@
-import { configureStore } from '@reduxjs/toolkit';
-import { authReducer } from './authStore';
-import { galleryReducer } from './galleryStore';
-import { selectionReducer } from './selectionStore';
-
-export const store = configureStore({
-  reducer: {
-    auth: authReducer,
-    gallery: galleryReducer,
-    selection: selectionReducer,
-  },
-});
+export { useAuthStore } from './authStore';
+export { useGalleryStore } from './galleryStore';
+export { useSelectionStore } from './selectionStore';

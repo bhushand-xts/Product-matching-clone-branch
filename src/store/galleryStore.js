@@ -1,16 +1,6 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { create } from 'zustand';
 
-const gallerySlice = createSlice({
-  name: 'gallery',
-  initialState: {
-    category: 'All',
-  },
-  reducers: {
-    setCategory(state, action) {
-      state.category = action.payload;
-    },
-  },
-});
-
-export const { setCategory } = gallerySlice.actions;
-export const galleryReducer = gallerySlice.reducer;
+export const useGalleryStore = create((set) => ({
+  category: 'All',
+  setCategory: (category) => set({ category }),
+}));

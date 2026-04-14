@@ -1,14 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Button, Stack } from '@mui/material';
-import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { authRequestFailure, authRequestStart, authRequestSuccess } from '../store/authStore';
+import { useAuthStore } from '../store/authStore';
 import { completeHostedLogin } from '../services/authService';
 import { appRoutes } from '../constants/routes';
 import LoadingPage from './LoadingPage';
 
 export default function AuthCallback() {
-  const dispatch = useDispatch();
+  const { authRequestStart, authRequestSuccess, authRequestFailure } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState('');
@@ -17,7 +16,7 @@ export default function AuthCallback() {
     let active = true;
 
     const exchangeCode = async () => {
-      dispatch(authRequestStart());
+      authRequestStart();
 
       try {
         const session = await completeHostedLogin(location.search);
@@ -25,7 +24,7 @@ export default function AuthCallback() {
           return;
         }
 
-        dispatch(authRequestSuccess(session));
+        authRequestSuccess(session);
         navigate(appRoutes.contentGallery, { replace: true });
       } catch (callbackError) {
         if (!active) {
@@ -34,7 +33,7 @@ export default function AuthCallback() {
 
         const message = callbackError.message || 'Unable to complete Cognito sign-in.';
         setError(message);
-        dispatch(authRequestFailure(message));
+        authRequestFailure(message);
       }
     };
 
@@ -43,7 +42,7 @@ export default function AuthCallback() {
     return () => {
       active = false;
     };
-  }, [dispatch, location.search, navigate]);
+  }, [location.search, navigate]);
 
   if (!error) {
     return (

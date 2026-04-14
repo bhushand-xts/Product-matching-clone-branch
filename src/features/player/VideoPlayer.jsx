@@ -19,13 +19,12 @@ import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined';
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
-import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { playModes } from '../../constants/playModes';
 import { appRoutes } from '../../constants/routes';
 import { tiers } from '../../constants/tiers';
 import { fetchTierJsonText } from '../../services/tierJsonService';
-import { setAdPlaybackMode, setTierSelection } from '../../store/selectionStore';
+import { useSelectionStore } from '../../store/selectionStore';
 
 const panelConfig = [
   { key: 'taxonomy', label: 'Taxonomies', icon: AccountTreeOutlinedIcon },
@@ -525,7 +524,7 @@ const downloadJson = (text, filename = 'data.json') => {
 
 export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) {
   const navigate = useNavigate();
-  const dispatch = useDispatch();
+  const { setTierSelection, setAdPlaybackMode } = useSelectionStore();
   const videoRef = useRef(null);
   const sceneRefs = useRef([]);
   const productRefs = useRef([]);
@@ -633,11 +632,11 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
   }, []);
 
   const handleTierChange = (value) => {
-    dispatch(setTierSelection(value));
+    setTierSelection(value);
   };
 
   const handleModeChange = (value) => {
-    dispatch(setAdPlaybackMode(value));
+    setAdPlaybackMode(value);
   };
 
   const togglePanel = (panelKey) => {
