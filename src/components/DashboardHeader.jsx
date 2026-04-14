@@ -15,14 +15,12 @@ import {
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import PersonIcon from '@mui/icons-material/Person';
-import { useDispatch, useSelector } from 'react-redux';
-import kervLogo from '../assets/kerv-one-logo.svg';
+import kervLogo from '../assets/kerv-logo.svg';
 import { persistSessionProfile, signOutFromCognito } from '../services/authService';
-import { updateUserProfile } from '../store/authStore';
+import { useAuthStore } from '../store/authStore';
 
 export default function DashboardHeader() {
-    const dispatch = useDispatch();
-    const { user } = useSelector((state) => state.auth);
+    const { user, updateUserProfile } = useAuthStore();
     const [menuAnchor, setMenuAnchor] = useState(null);
     const [profileOpen, setProfileOpen] = useState(false);
     const [profileForm, setProfileForm] = useState({ name: '', email: '' });
@@ -56,7 +54,7 @@ export default function DashboardHeader() {
             email: profileForm.email.trim() || displayEmail,
         };
         persistSessionProfile(nextProfile);
-        dispatch(updateUserProfile(nextProfile));
+        updateUserProfile(nextProfile);
         handleCloseProfile();
     };
 
