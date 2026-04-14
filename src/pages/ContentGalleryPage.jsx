@@ -53,8 +53,8 @@ export default function ContentGalleryPage() {
   const displayEmail = user?.email || 'Pending email claim';
 
   const handleOpenSelection = (contentId) => {
-    setSelectedContentId(contentId);
     setDemoStartDialogOpen(true);
+    setSelectedContentId(contentId);
   };
 
   const handleLogout = () => {
@@ -93,6 +93,11 @@ export default function ContentGalleryPage() {
     persistSessionProfile(nextProfile);
     updateUserProfile(nextProfile);
     handleCloseProfile();
+  };
+
+  const handleCloseModal = () => {
+    setDemoStartDialogOpen(false);
+    setSelectedContentId(null);
   };
 
   const handleStart = () => {
@@ -173,7 +178,7 @@ export default function ContentGalleryPage() {
           open={demoStartDialogOpen}
           tierSelection={tierSelection}
           adPlaybackMode={adPlaybackMode}
-          onClose={() => setDemoStartDialogOpen(false)}
+          onClose={handleCloseModal}
           onStart={handleStart}
           onTierSelectionChange={setTierSelection}
           onAdPlaybackModeChange={setAdPlaybackMode}
@@ -205,7 +210,7 @@ export default function ContentGalleryPage() {
         </GlassSection>
 
         <GlassSection className="dashboard-section-card dashboard-section-card--library">
-          <ContentGrid content={visibleContent} selectedContentId={selectedContentId} onSelect={handleOpenSelection} />
+          <ContentGrid content={visibleContent} selectedContentId={null} onSelect={handleOpenSelection} />
         </GlassSection>
       </Box>
     </Box>

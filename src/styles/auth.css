@@ -554,7 +554,7 @@ a {
 
   .auth-card__panel--brand {
     order: 1;
-    min-height: 240px;
+    min-height: 200px;
     padding: 36px 24px;
   }
 
@@ -572,5 +572,23 @@ a {
 
   .auth-title {
     font-size: clamp(34px, 9vw, 44px);
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-shell {
+    padding: 8px;
+  }
+
+  .auth-card__panel--form {
+    padding: 24px 16px 32px;
+  }
+
+  .auth-title {
+    font-size: clamp(28px, 8vw, 38px);
+  }
+
+  .auth-subtitle {
+    font-size: 15px;
   }
 }
