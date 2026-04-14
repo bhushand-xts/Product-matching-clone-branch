@@ -17,7 +17,7 @@ const selectionSlice = createSlice({
   name: 'selection',
   initialState: {
     contentId: null,
-    tierSelection: persisted.tierSelection || 'Categorical Product Match',
+    tierSelection: persisted.tierSelection || 'Tier 1',
     adPlaybackMode: persisted.adPlaybackMode || 'CTA Pause',
   },
   reducers: {

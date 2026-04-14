@@ -508,18 +508,19 @@ function SidePanel({
 }
 
 const downloadJson = (text, filename = 'data.json') => {
+  let content = text;
   try {
-    const pretty = JSON.stringify(JSON.parse(text), null, 2);
-    text = pretty;
+    content = JSON.stringify(JSON.parse(text), null, 2);
   } catch {
-    const blob = new Blob([text], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    // use raw text if not valid JSON
   }
+  const blob = new Blob([content], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
 };
 
 export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) {
@@ -536,6 +537,8 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
   const [jsonPayload, setJsonPayload] = useState(null);
   const [selectedTaxonomy, setSelectedTaxonomy] = useState('Emotion');
   const [videoTime, setVideoTime] = useState(0);
+  const lastJsonScrollSecond = useRef(-1);
+  const jsonScrollIntervalRef = useRef(null);
 
   const activePanels = useMemo(() => panelConfig.filter((panel) => openPanels.includes(panel.key)), [openPanels]);
   const expandedPanel = panelConfig.find((panel) => panel.key === expandedPanelKey) ?? null;
@@ -609,14 +612,25 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
   }, [activeProductIndex]);
 
   useEffect(() => {
-    const container = jsonBodyRef.current;
-    const video = videoRef.current;
-    if (!container || !video || !video.duration || video.paused) return;
-    const progress = videoTime / video.duration;
-    const maxScroll = container.scrollHeight - container.clientHeight;
-    if (maxScroll <= 0) return;
-    container.scrollTo({ top: progress * maxScroll, behavior: 'smooth' });
-  }, [videoTime]);
+    const INTERVAL_MS = 2000;
+
+    const tick = () => {
+      const container = jsonBodyRef.current;
+      const video = videoRef.current;
+      if (!container || !video || !video.duration || video.paused) return;
+      const currentSecond = Math.floor(video.currentTime);
+      if (currentSecond === lastJsonScrollSecond.current) return;
+      lastJsonScrollSecond.current = currentSecond;
+      const progress = video.currentTime / video.duration;
+      const maxScroll = container.scrollHeight - container.clientHeight;
+      if (maxScroll <= 0) return;
+      container.scrollTop = progress * maxScroll;
+    };
+
+    jsonScrollIntervalRef.current = setInterval(tick, INTERVAL_MS);
+
+    return () => clearInterval(jsonScrollIntervalRef.current);
+  }, []);
 
   const handleTierChange = (value) => {
     dispatch(setTierSelection(value));
@@ -635,10 +649,10 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
       <Accordion expanded={topExpanded} onChange={(_, expanded) => setTopExpanded(expanded)} className="vp-top-accordion">
         <AccordionSummary expandIcon={<ExpandMoreIcon />} className="vp-top-accordion__summary">
           <Box className="vp-top-accordion__header">
-            <button type="button" className="vp-back-btn" onClick={() => navigate(appRoutes.contentGallery)}>
+            <Box component="div" className="vp-back-btn" role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); navigate(appRoutes.contentGallery); }}>
               <ArrowBackIcon sx={{ fontSize: 16 }} />
               Back To Content Selection
-            </button>
+            </Box>
             <Typography className="vp-content-title">
               {content?.title ? `VOD. ${String(tierSelection).toUpperCase()} - ${String(adPlaybackMode).toUpperCase()}` : 'VOD PLAYER'}
             </Typography>
