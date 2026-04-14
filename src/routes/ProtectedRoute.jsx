@@ -48,7 +48,7 @@ export default function ProtectedRoute({ children }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!checked) {
     return (

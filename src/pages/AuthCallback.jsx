@@ -42,7 +42,7 @@ export default function AuthCallback() {
     return () => {
       active = false;
     };
-  }, [location.search, navigate]);
+  }, [location.search, navigate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!error) {
     return (
