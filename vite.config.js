@@ -9,7 +9,7 @@ export default defineConfig({
     setupFiles: './src/test/setup.js',
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'html'],
+      reporter: ['text', 'html', 'json-summary'],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
       include: ['src/services/**', 'src/store/**', 'src/utils/**'],
       exclude: ['src/test/**', 'src/main.jsx', 'src/App.jsx', 'src/store/index.js'],
