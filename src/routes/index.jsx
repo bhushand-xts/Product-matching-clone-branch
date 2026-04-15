@@ -7,10 +7,10 @@ import LoginPage from '../pages/LoginPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import VideoPlayerPage from '../pages/VideoPlayerPage';
 import ProtectedRoute from './ProtectedRoute';
-import { useSelector } from 'react-redux';
+import { useAuthStore } from '../store/authStore';
 
 function HomeRedirect() {
-  const isAuthenticated = useSelector((state) => state.auth.isAuthenticated);
+  const { isAuthenticated } = useAuthStore();
   return <Navigate to={isAuthenticated ? appRoutes.contentGallery : appRoutes.login} replace />;
 }
 

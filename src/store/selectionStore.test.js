@@ -1,82 +1,72 @@
-import { describe, it, expect } from 'vitest';
-import { configureStore } from '@reduxjs/toolkit';
-import {
-  selectionReducer,
-  setSelectedContentId,
-  setTierSelection,
-  setAdPlaybackMode,
-} from './selectionStore';
+import { describe, expect, it, beforeEach } from 'vitest';
+import { useSelectionStore } from './selectionStore';
 
-describe('selectionStore Redux', () => {
-  const createTestStore = () => configureStore({
-    reducer: {
-      selection: selectionReducer,
-    },
+const resetSelectionStore = () => {
+  useSelectionStore.setState({
+    contentId: null,
+    tierSelection: 'Tier 1',
+    adPlaybackMode: 'CTA Pause',
+  });
+};
+
+describe('selectionStore Zustand', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetSelectionStore();
   });
 
   it('initializes with default state', () => {
-    const store = createTestStore();
-    const state = store.getState().selection;
+    const state = useSelectionStore.getState();
 
-    expect(state.contentId).toBe(null);
+    expect(state.contentId).toBeNull();
     expect(state.tierSelection).toBe('Tier 1');
     expect(state.adPlaybackMode).toBe('CTA Pause');
   });
 
   it('updates selectedContentId with setSelectedContentId action', () => {
-    const store = createTestStore();
+    useSelectionStore.getState().setSelectedContentId('content-123');
 
-    store.dispatch(setSelectedContentId('content-123'));
-
-    const state = store.getState().selection;
+    const state = useSelectionStore.getState();
     expect(state.contentId).toBe('content-123');
     expect(state.tierSelection).toBe('Tier 1');
     expect(state.adPlaybackMode).toBe('CTA Pause');
   });
 
   it('updates tierSelection with setTierSelection action', () => {
-    const store = createTestStore();
+    useSelectionStore.getState().setTierSelection('Tier 2');
 
-    store.dispatch(setTierSelection('Tier 2'));
-
-    const state = store.getState().selection;
+    const state = useSelectionStore.getState();
     expect(state.contentId).toBeNull();
     expect(state.tierSelection).toBe('Tier 2');
     expect(state.adPlaybackMode).toBe('CTA Pause');
   });
 
   it('updates adPlaybackMode with setAdPlaybackMode action', () => {
-    const store = createTestStore();
+    useSelectionStore.getState().setAdPlaybackMode('Ad Pause');
 
-    store.dispatch(setAdPlaybackMode('Ad Pause'));
-
-    const state = store.getState().selection;
+    const state = useSelectionStore.getState();
     expect(state.contentId).toBeNull();
     expect(state.tierSelection).toBe('Tier 1');
     expect(state.adPlaybackMode).toBe('Ad Pause');
   });
 
   it('handles multiple sequential state updates', () => {
-    const store = createTestStore();
+    useSelectionStore.getState().setSelectedContentId('content-456');
+    useSelectionStore.getState().setTierSelection('Tier 3');
+    useSelectionStore.getState().setAdPlaybackMode('No Pause');
 
-    store.dispatch(setSelectedContentId('content-456'));
-    store.dispatch(setTierSelection('Tier 3'));
-    store.dispatch(setAdPlaybackMode('No Pause'));
-
-    const state = store.getState().selection;
+    const state = useSelectionStore.getState();
     expect(state.contentId).toBe('content-456');
     expect(state.tierSelection).toBe('Tier 3');
     expect(state.adPlaybackMode).toBe('No Pause');
   });
 
   it('allows updating the same state property multiple times', () => {
-    const store = createTestStore();
+    useSelectionStore.getState().setTierSelection('Tier 1');
+    useSelectionStore.getState().setTierSelection('Tier 2');
+    useSelectionStore.getState().setTierSelection('Tier 3');
 
-    store.dispatch(setTierSelection('Tier 1'));
-    store.dispatch(setTierSelection('Tier 2'));
-    store.dispatch(setTierSelection('Tier 3'));
-
-    const state = store.getState().selection;
+    const state = useSelectionStore.getState();
     expect(state.tierSelection).toBe('Tier 3');
   });
 });

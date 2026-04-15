@@ -23,16 +23,17 @@ export const getTierJsonUrl = (tierSelection) => {
 };
 
 export const fetchTierJsonText = async (tierSelection) => {
-  const jsonUrl = getTierJsonUrl(tierSelection);
+  const fileName = tierJsonFiles[tierSelection];
 
-  if (!jsonUrl) {
+  if (!fileName) {
     return {
       payload: null,
       text: '',
     };
   }
 
-  const response = await fetch(jsonUrl);
+  const jsonUrl = getTierJsonUrl(tierSelection);
+  const response = await fetch(jsonUrl || fileName);
 
   if (!response.ok) {
     throw new Error(`Unable to load JSON for ${tierSelection}.`);

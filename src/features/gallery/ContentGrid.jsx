@@ -15,10 +15,12 @@ export default function ContentGrid({ content, selectedContentId, onSelect }) {
   }
 
   return (
-    <Box className="dashboard-grid">
-      {content.map((item) => (
-        <ContentTile key={item.id} item={item} active={selectedContentId === item.id} onSelect={onSelect} />
-      ))}
+    <Box className="dashboard-library-inner">
+      <Box className="dashboard-grid">
+        {content.map((item) => (
+          <ContentTile key={item.id} item={item} active={selectedContentId === item.id} onSelect={onSelect} />
+        ))}
+      </Box>
     </Box>
   );
 }

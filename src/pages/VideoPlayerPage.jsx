@@ -12,7 +12,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { useDispatch, useSelector } from 'react-redux';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import PersonIcon from '@mui/icons-material/Person';
@@ -20,12 +19,12 @@ import kervLogo from '../assets/kerv-logo.svg';
 import VideoPlayer from '../features/player/VideoPlayer';
 import { contentLibrary } from '../services/contentService';
 import { persistSessionProfile, signOutFromCognito } from '../services/authService';
-import { updateUserProfile } from '../store/authStore';
+import { useAuthStore } from '../store/authStore';
+import { useSelectionStore } from '../store/selectionStore';
 
 export default function VideoPlayerPage() {
-  const dispatch = useDispatch();
-  const { user } = useSelector((state) => state.auth);
-  const { contentId, tierSelection, adPlaybackMode } = useSelector((state) => state.selection);
+  const { user, updateUserProfile } = useAuthStore();
+  const { contentId, tierSelection, adPlaybackMode } = useSelectionStore();
   const [menuAnchor, setMenuAnchor] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileForm, setProfileForm] = useState({ name: '', email: '' });
@@ -67,7 +66,7 @@ export default function VideoPlayerPage() {
     };
 
     persistSessionProfile(nextProfile);
-    dispatch(updateUserProfile(nextProfile));
+    updateUserProfile(nextProfile);
     handleCloseProfile();
   };
 

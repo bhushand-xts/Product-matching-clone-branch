@@ -1,14 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
 import { appRoutes } from '../constants/routes';
 import LoadingPage from '../pages/LoadingPage';
-import { authRequestFailure, authRequestStart, authRequestSuccess, clearSession } from '../store/authStore';
+import { useAuthStore } from '../store/authStore';
 import { ensureValidSession } from '../services/authService';
 
 export default function ProtectedRoute({ children }) {
-  const dispatch = useDispatch();
-  const { isAuthenticated } = useSelector((state) => state.auth);
+  const { isAuthenticated, authRequestStart, authRequestSuccess, authRequestFailure, clearSession } = useAuthStore();
   const [checked, setChecked] = useState(false);
   const [routeError, setRouteError] = useState('');
 
@@ -16,7 +14,7 @@ export default function ProtectedRoute({ children }) {
     let active = true;
 
     const validate = async () => {
-      dispatch(authRequestStart());
+      authRequestStart();
 
       try {
         const session = await ensureValidSession();
@@ -26,9 +24,9 @@ export default function ProtectedRoute({ children }) {
         }
 
         if (session) {
-          dispatch(authRequestSuccess(session));
+          authRequestSuccess(session);
         } else {
-          dispatch(clearSession());
+          clearSession();
         }
       } catch (error) {
         if (!active) {
@@ -37,7 +35,7 @@ export default function ProtectedRoute({ children }) {
 
         const message = error.message || 'Your session has expired. Please sign in again.';
         setRouteError(message);
-        dispatch(authRequestFailure(message));
+        authRequestFailure(message);
       } finally {
         if (active) {
           setChecked(true);
@@ -50,7 +48,7 @@ export default function ProtectedRoute({ children }) {
     return () => {
       active = false;
     };
-  }, [dispatch]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!checked) {
     return (

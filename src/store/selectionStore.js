@@ -1,24 +1,36 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { create } from 'zustand';
 
-const selectionSlice = createSlice({
-  name: 'selection',
-  initialState: {
-    contentId: null,
-    tierSelection: 'Tier 1',
-    adPlaybackMode: 'CTA Pause',
-  },
-  reducers: {
-    setSelectedContentId(state, action) {
-      state.contentId = action.payload;
-    },
-    setTierSelection(state, action) {
-      state.tierSelection = action.payload;
-    },
-    setAdPlaybackMode(state, action) {
-      state.adPlaybackMode = action.payload;
-    },
-  },
-});
+const STORAGE_KEY = 'kerv_selection';
 
-export const { setAdPlaybackMode, setSelectedContentId, setTierSelection } = selectionSlice.actions;
-export const selectionReducer = selectionSlice.reducer;
+const loadPersistedSelection = () => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
+const persisted = loadPersistedSelection();
+
+export const useSelectionStore = create((set, get) => ({
+  contentId: persisted.contentId ?? null,
+  tierSelection: persisted.tierSelection || 'Tier 1',
+  adPlaybackMode: persisted.adPlaybackMode || 'CTA Pause',
+
+  setSelectedContentId: (contentId) => set({ contentId }),
+  setTierSelection: (tierSelection) => {
+    set({ tierSelection });
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ tierSelection, adPlaybackMode: get().adPlaybackMode }),
+    );
+  },
+  setAdPlaybackMode: (adPlaybackMode) => {
+    set({ adPlaybackMode });
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ tierSelection: get().tierSelection, adPlaybackMode }),
+    );
+  },
+}));

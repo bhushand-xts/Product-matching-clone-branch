@@ -15,7 +15,6 @@ import {
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import PersonIcon from '@mui/icons-material/Person';
-import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { appRoutes } from '../constants/routes';
 import kervLogo from '../assets/kerv-logo.svg';
@@ -23,12 +22,8 @@ import ContentGrid from '../features/gallery/ContentGrid';
 import TierModeModal from '../features/gallery/TierModeModal';
 import { getCategoryOptions, getVisibleContent } from '../services/contentService';
 import { persistSessionProfile, signOutFromCognito } from '../services/authService';
-import {
-  setAdPlaybackMode as setAdPlaybackModeAction,
-  setSelectedContentId as setSelectedContentIdAction,
-  setTierSelection as setTierSelectionAction,
-} from '../store/selectionStore';
-import { updateUserProfile } from '../store/authStore';
+import { useSelectionStore } from '../store/selectionStore';
+import { useAuthStore } from '../store/authStore';
 
 function GlassSection({ children, className = '', ...props }) {
   const combinedClassName = className ? `glass-section ${className}` : 'glass-section';
@@ -41,9 +36,9 @@ function GlassSection({ children, className = '', ...props }) {
 }
 
 export default function ContentGalleryPage() {
-  const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { user } = useSelector((state) => state.auth);
+  const { user, updateUserProfile } = useAuthStore();
+  const { setSelectedContentId: setSelectedContentIdAction, setTierSelection: setTierSelectionAction, setAdPlaybackMode: setAdPlaybackModeAction } = useSelectionStore();
   const [category, setCategory] = useState('All');
   const [selectedContentId, setSelectedContentId] = useState(null);
   const [menuAnchor, setMenuAnchor] = useState(null);
@@ -58,8 +53,8 @@ export default function ContentGalleryPage() {
   const displayEmail = user?.email || 'Pending email claim';
 
   const handleOpenSelection = (contentId) => {
-    setSelectedContentId(contentId);
     setDemoStartDialogOpen(true);
+    setSelectedContentId(contentId);
   };
 
   const handleLogout = () => {
@@ -96,14 +91,19 @@ export default function ContentGalleryPage() {
     };
 
     persistSessionProfile(nextProfile);
-    dispatch(updateUserProfile(nextProfile));
+    updateUserProfile(nextProfile);
     handleCloseProfile();
   };
 
+  const handleCloseModal = () => {
+    setDemoStartDialogOpen(false);
+    setSelectedContentId(null);
+  };
+
   const handleStart = () => {
-    dispatch(setSelectedContentIdAction(selectedContentId));
-    dispatch(setTierSelectionAction(tierSelection));
-    dispatch(setAdPlaybackModeAction(adPlaybackMode));
+    setSelectedContentIdAction(selectedContentId);
+    setTierSelectionAction(tierSelection);
+    setAdPlaybackModeAction(adPlaybackMode);
     setDemoStartDialogOpen(false);
     navigate(appRoutes.videoPlayer);
   };
@@ -178,7 +178,7 @@ export default function ContentGalleryPage() {
           open={demoStartDialogOpen}
           tierSelection={tierSelection}
           adPlaybackMode={adPlaybackMode}
-          onClose={() => setDemoStartDialogOpen(false)}
+          onClose={handleCloseModal}
           onStart={handleStart}
           onTierSelectionChange={setTierSelection}
           onAdPlaybackModeChange={setAdPlaybackMode}
@@ -210,7 +210,7 @@ export default function ContentGalleryPage() {
         </GlassSection>
 
         <GlassSection className="dashboard-section-card dashboard-section-card--library">
-          <ContentGrid content={visibleContent} selectedContentId={selectedContentId} onSelect={handleOpenSelection} />
+          <ContentGrid content={visibleContent} selectedContentId={null} onSelect={handleOpenSelection} />
         </GlassSection>
       </Box>
     </Box>

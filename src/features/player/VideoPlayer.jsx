@@ -1,43 +1,26 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
-  Box,
-  Dialog,
-  Divider,
-  IconButton,
-  MenuItem,
-  TextField,
-  Typography,
-} from '@mui/material';
+import { Accordion, AccordionDetails, AccordionSummary, Box, Dialog, IconButton, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import ShoppingCartOutlinedIcon from '@mui/icons-material/ShoppingCartOutlined';
-import CodeOutlinedIcon from '@mui/icons-material/CodeOutlined';
+import DataObjectOutlinedIcon from '@mui/icons-material/DataObjectOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
-import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
-import TvOutlinedIcon from '@mui/icons-material/TvOutlined';
-import FullscreenOutlinedIcon from '@mui/icons-material/FullscreenOutlined';
-import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
+import CropFreeIcon from '@mui/icons-material/CropFree';
 import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined';
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
-import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { playModes } from '../../constants/playModes';
 import { appRoutes } from '../../constants/routes';
 import { tiers } from '../../constants/tiers';
 import { fetchTierJsonText } from '../../services/tierJsonService';
-import { setAdPlaybackMode, setTierSelection } from '../../store/selectionStore';
-import { getSceneStartSeconds, getScenesFromPayload, getTaxonomyOptionsFromPayload, normalizeTaxonomyScenes } from './videoPlayerTaxonomy';
+import { useSelectionStore } from '../../store/selectionStore';
+import { getTaxonomyOptionsFromPayload, normalizeTaxonomyScenes, getScenesFromPayload, getSceneStartSeconds } from './videoPlayerTaxonomy';
 
 const panelConfig = [
   { key: 'taxonomy', label: 'Taxonomies', icon: AccountTreeOutlinedIcon },
   { key: 'products', label: 'Products', icon: ShoppingCartOutlinedIcon },
-  { key: 'json', label: 'JSON', icon: CodeOutlinedIcon },
+  { key: 'json', label: 'JSON', icon: DataObjectOutlinedIcon },
 ];
 
 const fallbackProductMatches = [
@@ -245,8 +228,8 @@ function ProductContent({ products, productRefs }) {
   );
 }
 
-function JsonContent({ jsonText }) {
-  return <Box component="pre" className="vp-json-block">{jsonText}</Box>;
+function JsonContent({ jsonText, scrollRef }) {
+  return <Box component="pre" className="vp-json-block" ref={scrollRef}>{jsonText}</Box>;
 }
 
 function SidePanel({
@@ -254,6 +237,8 @@ function SidePanel({
   title,
   onClose,
   onExpand,
+  onDownload,
+  jsonBodyRef,
   jsonText,
   taxonomyOptions,
   selectedTaxonomy,
@@ -268,7 +253,7 @@ function SidePanel({
       <Box className="vp-side-panel">
         <Box className="vp-side-panel__header">
           <Box className="vp-side-panel__heading">
-            <AccountTreeOutlinedIcon fontSize="small" />
+            <AccountTreeOutlinedIcon sx={{ width: 16, height: 16 }} />
             <Typography>{title}</Typography>
           </Box>
           <Box className="vp-side-panel__actions">
@@ -323,7 +308,7 @@ function SidePanel({
     <Box className="vp-side-panel vp-side-panel--json">
       <Box className="vp-side-panel__header">
         <Box className="vp-side-panel__heading">
-          <CodeOutlinedIcon fontSize="small" />
+          <DataObjectOutlinedIcon fontSize="small" />
           <Typography>{title}</Typography>
         </Box>
         <Box className="vp-side-panel__actions">
@@ -340,24 +325,36 @@ function SidePanel({
       </Box>
 
       <Box className="vp-side-panel__body">
-        <JsonContent jsonText={jsonText} />
+        <JsonContent jsonText={jsonText} scrollRef={jsonBodyRef} />
       </Box>
     </Box>
   );
 }
 
+const downloadJson = (data, filename = 'data.json') => {
+  const text = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+};
+
 export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) {
   const navigate = useNavigate();
-  const dispatch = useDispatch();
+  const { setTierSelection, setAdPlaybackMode } = useSelectionStore();
   const videoRef = useRef(null);
   const sceneRefs = useRef([]);
   const productRefs = useRef([]);
+  const jsonBodyRef = useRef(null);
   const [topExpanded, setTopExpanded] = useState(true);
   const [openPanels, setOpenPanels] = useState([]);
   const [expandedPanelKey, setExpandedPanelKey] = useState(null);
   const [jsonText, setJsonText] = useState('Loading JSON...');
   const [jsonPayload, setJsonPayload] = useState(null);
-  const [selectedTaxonomy, setSelectedTaxonomy] = useState('Emotion');
+  const [selectedTaxonomy, setSelectedTaxonomy] = useState('');
   const [videoTime, setVideoTime] = useState(0);
   const [wasPlaying, setWasPlaying] = useState(false);
 
@@ -388,6 +385,7 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
 
     const loadTierJson = async () => {
       setJsonText('Loading JSON...');
+      setSelectedTaxonomy('');
 
       try {
         const nextJsonResult = await fetchTierJsonText(tierSelection);
@@ -412,12 +410,16 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
   }, [tierSelection]);
 
   useEffect(() => {
+    if (expandedPanelKey) {
+      return;
+    }
+
     const activeSceneElement = sceneRefs.current[activeSceneIndex];
 
     if (activeSceneElement) {
       activeSceneElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
-  }, [activeSceneIndex]);
+  }, [activeSceneIndex, expandedPanelKey]);
 
   useEffect(() => {
     const activeProductElement = productRefs.current[activeProductIndex];
@@ -441,11 +443,11 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
   }, [expandedPanelKey]);
 
   const handleTierChange = (value) => {
-    dispatch(setTierSelection(value));
+    setTierSelection(value);
   };
 
   const handleModeChange = (value) => {
-    dispatch(setAdPlaybackMode(value));
+    setAdPlaybackMode(value);
   };
 
   const togglePanel = (panelKey) => {
@@ -457,10 +459,11 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
       <Accordion expanded={topExpanded} onChange={(_, expanded) => setTopExpanded(expanded)} className="vp-top-accordion">
         <AccordionSummary component="div" expandIcon={<ExpandMoreIcon />} className="vp-top-accordion__summary">
           <Box className="vp-top-accordion__header">
-            <button type="button" className="vp-back-btn" onClick={() => navigate(appRoutes.contentGallery)}>
+            <span role="button" tabIndex={0} className="vp-back-btn" onClick={() => navigate(appRoutes.contentGallery)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') navigate(appRoutes.contentGallery); }}>
               <ArrowBackIcon sx={{ fontSize: 16 }} />
               Back To Content Selection
-            </button>
+            </span>
+            <Box className="vp-header-divider" />
             <Typography className="vp-content-title">
               {content?.title ? `VOD. ${String(tierSelection).toUpperCase()} - ${String(adPlaybackMode).toUpperCase()}` : 'VOD PLAYER'}
             </Typography>
@@ -502,29 +505,58 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
         </AccordionDetails>
       </Accordion>
 
-      <Box className="dashboard-section-card vp-player-card">
-        <Box className="vp-player-area">
-          <Box className="vp-video-shell">
-            <Box className="vp-video-frame">
-              {content?.video ? (
-                <video
-                  ref={videoRef}
-                  src={content.video}
-                  poster={content?.thumbnail}
-                  className="vp-video-image"
-                  controls
-                  playsInline
-                  preload="metadata"
-                  onTimeUpdate={(event) => setVideoTime(event.currentTarget.currentTime || 0)}
-                />
-              ) : (
-                <Box component="img" src={content?.thumbnail} alt={content?.title || 'Selected content'} className="vp-video-image" />
-              )}
-              {!content?.video ? <Box className="vp-video-cta" /> : null}
+      <Box className="dashboard-section-card vp-card-outer">
+        <Box className="vp-content-wrapper">
+          <Box className="vp-player-card">
+            <Box
+              className="vp-player-area"
+              style={{
+                width: activePanels.length === 3 ? '306px' : activePanels.length === 2 ? '630.67px' : '954.67px',
+                minWidth: activePanels.length === 3 ? '306px' : activePanels.length === 2 ? '630.67px' : '954.67px',
+                height: activePanels.length === 3 ? '175px' : '545px',
+              }}
+            >
+              <Box className="vp-video-shell">
+                <Box className="vp-video-frame">
+                  {content?.video ? (
+                    <video
+                      ref={videoRef}
+                      src={content.video}
+                      poster={content?.thumbnail}
+                      className="vp-video-image"
+                      controls
+                      playsInline
+                      preload="metadata"
+                      onTimeUpdate={(event) => setVideoTime(event.currentTarget.currentTime || 0)}
+                    />
+                  ) : (
+                    <Box component="img" src={content?.thumbnail} alt={content?.title || 'Selected content'} className="vp-video-image" />
+                  )}
+                  {!content?.video ? <Box className="vp-video-cta" /> : null}
+                </Box>
+              </Box>
             </Box>
-          </Box>
 
-          <Divider sx={{ mt: 2 }} />
+            {activePanels.map((panel) => (
+              <SidePanel
+                key={panel.key}
+                panelKey={panel.key}
+                title={panel.label}
+                onClose={() => togglePanel(panel.key)}
+                onExpand={() => setExpandedPanelKey(panel.key)}
+                onDownload={() => downloadJson(jsonPayload, `${content?.title || 'data'}.json`)}
+                jsonText={jsonText}
+                jsonBodyRef={jsonBodyRef}
+                taxonomyOptions={taxonomyOptions}
+                selectedTaxonomy={resolvedTaxonomy}
+                onTaxonomyChange={setSelectedTaxonomy}
+                taxonomyScenes={taxonomyScenes}
+                sceneRefs={sceneRefs}
+                products={productMatches}
+                productRefs={productRefs}
+              />
+            ))}
+          </Box>
 
           <Box className="vp-tab-bar">
             {panelConfig.map((panel) => (
@@ -538,24 +570,6 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
             ))}
           </Box>
         </Box>
-
-        {activePanels.map((panel) => (
-          <SidePanel
-            key={panel.key}
-            panelKey={panel.key}
-            title={panel.label}
-            onClose={() => togglePanel(panel.key)}
-            onExpand={() => setExpandedPanelKey(panel.key)}
-            jsonText={jsonText}
-            taxonomyOptions={taxonomyOptions}
-            selectedTaxonomy={resolvedTaxonomy}
-            onTaxonomyChange={setSelectedTaxonomy}
-            taxonomyScenes={taxonomyScenes}
-            sceneRefs={sceneRefs}
-            products={productMatches}
-            productRefs={productRefs}
-          />
-        ))}
       </Box>
 
       <Dialog
@@ -568,14 +582,14 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
           <Box className={expandedPanel.key === 'json' ? 'vp-modal__surface vp-modal__surface--json' : 'vp-modal__surface'}>
             <Box className="vp-modal__header">
               <Box className="vp-side-panel__heading">
-                {expandedPanel.key === 'taxonomy' && <AccountTreeOutlinedIcon fontSize="small" />}
+                {expandedPanel.key === 'taxonomy' && <AccountTreeOutlinedIcon sx={{ width: 16, height: 16 }} />}
                 {expandedPanel.key === 'products' && <ShoppingCartOutlinedIcon fontSize="small" />}
-                {expandedPanel.key === 'json' && <CodeOutlinedIcon fontSize="small" />}
+                {expandedPanel.key === 'json' && <DataObjectOutlinedIcon fontSize="small" />}
                 <Typography>{expandedPanel.label}</Typography>
               </Box>
               <Box className="vp-side-panel__actions">
                 {expandedPanel.key === 'json' && (
-                  <IconButton size="small">
+                  <IconButton size="small" onClick={() => downloadJson(jsonPayload, `${content?.title || 'data'}.json`)}>
                     <FileDownloadOutlinedIcon fontSize="small" />
                   </IconButton>
                 )}

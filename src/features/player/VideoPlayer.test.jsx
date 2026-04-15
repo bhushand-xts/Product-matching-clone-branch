@@ -1,13 +1,14 @@
 import React from 'react';
-import { Provider } from 'react-redux';
-import { configureStore } from '@reduxjs/toolkit';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import VideoPlayer from './VideoPlayer';
-import { selectionReducer } from '../../store/selectionStore';
+import { useSelectionStore } from '../../store/selectionStore';
 import { fetchTierJsonText } from '../../services/tierJsonService';
+
+// Mock scrollIntoView for jsdom
+Element.prototype.scrollIntoView = vi.fn();
 
 vi.mock('../../services/tierJsonService', () => ({
   fetchTierJsonText: vi.fn(),
@@ -79,53 +80,57 @@ const payloadWithTwoScenes = {
 };
 
 const renderVideoPlayer = (video = '') => {
-  const store = configureStore({
-    reducer: {
-      selection: selectionReducer,
-    },
+  useSelectionStore.setState({
+    contentId: null,
+    tierSelection: 'Tier 1',
+    adPlaybackMode: 'CTA Pause',
   });
 
   return render(
-    <Provider store={store}>
-      <MemoryRouter>
-        <VideoPlayer
-          content={{
-            id: 'content-1',
-            title: 'Demo Content',
-            thumbnail: '/poster.png',
-            video,
-          }}
-          tierSelection="Tier 1"
-          adPlaybackMode="CTA Pause"
-        />
-      </MemoryRouter>
-    </Provider>,
+    <MemoryRouter>
+      <VideoPlayer
+        content={{
+          id: 'content-1',
+          title: 'Demo Content',
+          thumbnail: '/poster.png',
+          video,
+        }}
+        tierSelection="Tier 1"
+        adPlaybackMode="CTA Pause"
+      />
+    </MemoryRouter>,
   );
 };
 
 const renderVideoPlayerWithMissingFields = () => {
-  const store = configureStore({
-    reducer: {
-      selection: selectionReducer,
-    },
+  useSelectionStore.setState({
+    contentId: null,
+    tierSelection: 'Tier 1',
+    adPlaybackMode: 'CTA Pause',
   });
 
   return render(
-    <Provider store={store}>
-      <MemoryRouter>
-        <VideoPlayer
-          content={{
-            id: 'content-1',
-            title: 'Demo Content',
-            thumbnail: '/poster.png',
-            video: '',
-          }}
-          tierSelection="Tier 1"
-          adPlaybackMode="CTA Pause"
-        />
-      </MemoryRouter>
-    </Provider>,
+    <MemoryRouter>
+      <VideoPlayer
+        content={{
+          id: 'content-1',
+          title: 'Demo Content',
+          thumbnail: '/poster.png',
+          video: '',
+        }}
+        tierSelection="Tier 1"
+        adPlaybackMode="CTA Pause"
+      />
+    </MemoryRouter>,
   );
+};
+
+const openTaxonomyPanel = async (user, container) => {
+  const btn = container.querySelector('button[data-testid="Taxonomies"]');
+  await user.click(btn);
+  await waitFor(() => {
+    expect(container.querySelector('.vp-taxonomy-list')).toBeInTheDocument();
+  });
 };
 
 describe('VideoPlayer taxonomy panel', () => {
@@ -169,6 +174,12 @@ describe('VideoPlayer taxonomy panel', () => {
     const taxonomyToggleButton = container.querySelector('button[data-testid="Taxonomies"]');
     expect(taxonomyToggleButton).toBeInTheDocument();
     await user.click(taxonomyToggleButton);
+
+    // Mock scrollIntoView to avoid jsdom error
+    const sceneElements = container.querySelectorAll('.vp-taxonomy-scene');
+    sceneElements.forEach((element) => {
+      element.scrollIntoView = vi.fn();
+    });
 
     const expandButton = container.querySelector('button[aria-label="Expand Taxonomies"]');
     expect(expandButton).toBeInTheDocument();
@@ -214,6 +225,163 @@ describe('VideoPlayer taxonomy panel', () => {
 
     await waitFor(() => {
       expect(secondSceneElement.scrollIntoView).toHaveBeenCalled();
+    });
+  });
+
+  it('closes taxonomy panel when close button is clicked', async () => {
+    const user = userEvent.setup();
+    const { container } = renderVideoPlayer('https://example.com/video.mp4');
+
+    await openTaxonomyPanel(user, container);
+
+    const closeButton = container.querySelector('button[aria-label="Close Taxonomies"]');
+    expect(closeButton).toBeInTheDocument();
+    await user.click(closeButton);
+
+    await waitFor(() => {
+      expect(container.querySelector('.vp-taxonomy-list')).not.toBeInTheDocument();
+    });
+  });
+
+  it('switches to GARM Category and renders GARM data', async () => {
+    const user = userEvent.setup();
+    const { container } = renderVideoPlayer('https://example.com/video.mp4');
+
+    await openTaxonomyPanel(user, container);
+
+    const dropdown = screen.getByRole('combobox', { name: 'Taxonomies' });
+    await user.click(dropdown);
+    await user.click(screen.getByRole('option', { name: 'GARM Category' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Low Risk (0.70)')).toBeInTheDocument();
+    });
+  });
+
+  it('switches to Sentiment Analysis and renders sentiment data', async () => {
+    const user = userEvent.setup();
+    const { container } = renderVideoPlayer('https://example.com/video.mp4');
+
+    await openTaxonomyPanel(user, container);
+
+    const dropdown = screen.getByRole('combobox', { name: 'Taxonomies' });
+    await user.click(dropdown);
+    await user.click(screen.getByRole('option', { name: 'Sentiment Analysis' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Positive (0.94)')).toBeInTheDocument();
+    });
+  });
+
+  it('switches to Audio Transcript and renders transcript as taxonomy value', async () => {
+    const user = userEvent.setup();
+    const { container } = renderVideoPlayer('https://example.com/video.mp4');
+
+    await openTaxonomyPanel(user, container);
+
+    const dropdown = screen.getByRole('combobox', { name: 'Taxonomies' });
+    await user.click(dropdown);
+    await user.click(screen.getByRole('option', { name: 'Audio Transcript' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Scene one transcript.', { selector: '.vp-taxonomy-pill' })).toBeInTheDocument();
+    });
+  });
+
+  it('does not render reasoning, transcript or musicEmotion when fields are missing', async () => {
+    const user = userEvent.setup();
+    mockedFetchTierJsonText.mockResolvedValueOnce({
+      payload: payloadWithMissingFields,
+      text: JSON.stringify(payloadWithMissingFields, null, 2),
+    });
+
+    const { container } = renderVideoPlayer('https://example.com/video.mp4');
+    await openTaxonomyPanel(user, container);
+
+    await waitFor(() => {
+      expect(screen.getByText('Technology & Computing (0.88)')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText('Reasoning:')).not.toBeInTheDocument();
+    expect(screen.queryByText('Text Data:')).not.toBeInTheDocument();
+    expect(screen.queryByText('Music Emotion:')).not.toBeInTheDocument();
+  });
+
+  it('renders fallback scenes when payload has no scenes', async () => {
+    const user = userEvent.setup();
+    mockedFetchTierJsonText.mockResolvedValueOnce({
+      payload: { video_metadata: {} },
+      text: '{}',
+    });
+
+    const { container } = renderVideoPlayer('https://example.com/video.mp4');
+    await openTaxonomyPanel(user, container);
+
+    await waitFor(() => {
+      expect(screen.getByText('Scene 1')).toBeInTheDocument();
+    });
+
+    const sceneElements = container.querySelectorAll('.vp-taxonomy-scene');
+    expect(sceneElements.length).toBe(3);
+  });
+
+  it('does not auto-scroll taxonomy while expanded popup is open', async () => {
+    const user = userEvent.setup();
+    mockedFetchTierJsonText.mockResolvedValueOnce({
+      payload: payloadWithTwoScenes,
+      text: JSON.stringify(payloadWithTwoScenes, null, 2),
+    });
+
+    const { container } = renderVideoPlayer('https://example.com/video.mp4');
+    await openTaxonomyPanel(user, container);
+
+    await screen.findAllByText('Technology & Computing (0.88)');
+
+    const sceneElements = container.querySelectorAll('.vp-taxonomy-scene');
+    const secondSceneElement = sceneElements[1];
+    secondSceneElement.scrollIntoView = vi.fn();
+
+    const expandButton = container.querySelector('button[aria-label="Expand Taxonomies"]');
+    await user.click(expandButton);
+
+    const videoElement = container.querySelector('video');
+    videoElement.currentTime = 15;
+    fireEvent.timeUpdate(videoElement);
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(secondSceneElement.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('resumes taxonomy auto-scroll after expanded popup is closed', async () => {
+    const user = userEvent.setup();
+    mockedFetchTierJsonText.mockResolvedValueOnce({
+      payload: payloadWithTwoScenes,
+      text: JSON.stringify(payloadWithTwoScenes, null, 2),
+    });
+
+    const { container } = renderVideoPlayer('https://example.com/video.mp4');
+    await openTaxonomyPanel(user, container);
+
+    await screen.findAllByText('Technology & Computing (0.88)');
+
+    const expandButton = container.querySelector('button[aria-label="Expand Taxonomies"]');
+    await user.click(expandButton);
+
+    const closeButton = await screen.findByRole('button', { name: 'Close expanded Taxonomies' });
+    await user.click(closeButton);
+
+    // Mock scrollIntoView after closing to avoid jsdom error
+    const sceneElements = container.querySelectorAll('.vp-taxonomy-scene');
+    sceneElements.forEach((element) => {
+      element.scrollIntoView = vi.fn();
+    });
+
+    const videoElement = container.querySelector('video');
+    videoElement.currentTime = 15;
+    fireEvent.timeUpdate(videoElement);
+
+    await waitFor(() => {
+      expect(sceneElements[1].scrollIntoView).toHaveBeenCalled();
     });
   });
 });

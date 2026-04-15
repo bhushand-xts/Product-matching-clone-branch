@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
-import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 import kervLogo from '../../assets/kerv-logo.svg';
-import { authRequestComplete, authRequestFailure, authRequestStart, authRequestSuccess, clearError } from '../../store/authStore';
+import { useAuthStore } from '../../store/authStore';
 import { completeNewPassword, ensureValidSession, getCognitoConfigError, signInWithCredentials, startHostedLogin } from '../../services/authService';
 import { appRoutes } from '../../constants/routes';
 
@@ -107,10 +106,9 @@ export function AuthLayout({
 }
 
 export default function LoginForm() {
-  const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
-  const { error, isAuthenticated, loading } = useSelector((state) => state.auth);
+  const { error, isAuthenticated, loading, authRequestStart, authRequestComplete, authRequestSuccess, authRequestFailure, clearError } = useAuthStore();
   const [launching, setLaunching] = useState(false);
   const [form, setForm] = useState({ email: '', password: '' });
   const [newPassword, setNewPassword] = useState('');
@@ -121,7 +119,7 @@ export default function LoginForm() {
     let active = true;
 
     const hydrate = async () => {
-      dispatch(clearError());
+      clearError();
 
       try {
         const session = await ensureValidSession();
@@ -129,13 +127,13 @@ export default function LoginForm() {
           return;
         }
 
-        dispatch(authRequestSuccess(session));
+        authRequestSuccess(session);
       } catch (sessionError) {
         if (!active) {
           return;
         }
 
-        dispatch(authRequestFailure(sessionError.message));
+        authRequestFailure(sessionError.message);
       }
     };
 
@@ -144,7 +142,7 @@ export default function LoginForm() {
     return () => {
       active = false;
     };
-  }, [dispatch]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -157,38 +155,37 @@ export default function LoginForm() {
     const password = form.password;
 
     if (!username || !password) {
-      dispatch(authRequestFailure('Enter your email and password to continue.'));
+      authRequestFailure('Enter your email and password to continue.');
       return;
     }
 
     setLaunching(true);
-    dispatch(authRequestStart());
+    authRequestStart();
 
     try {
       const result = await signInWithCredentials(username, password);
 
       if (result.challengeName === 'NEW_PASSWORD_REQUIRED') {
         setChallengeState(result);
-        dispatch(authRequestComplete());
+        authRequestComplete();
         return;
       }
 
-      dispatch(authRequestSuccess(result.session));
+      authRequestSuccess(result.session);
     } catch (loginError) {
       const message = loginError.message || 'Unable to sign in.';
 
-      // Some Cognito app clients allow only managed login / hosted UI flows.
-      if (message.includes('USER_PASSWORD_AUTH flow not enabled for this client')) {
+      if (message.includes('USER_PASSWORD_AUTH flow enabled for this client')) {
         try {
           await startHostedLogin();
           return;
         } catch (hostedLoginError) {
-          dispatch(authRequestFailure(hostedLoginError.message));
+          authRequestFailure(hostedLoginError.message);
           return;
         }
       }
 
-      dispatch(authRequestFailure(loginError.message));
+      authRequestFailure(loginError.message);
     } finally {
       setLaunching(false);
     }
@@ -200,11 +197,11 @@ export default function LoginForm() {
     }
 
     if (!newPassword.trim()) {
-      dispatch(authRequestFailure('Enter a new password to finish signing in.'));
+      authRequestFailure('Enter a new password to finish signing in.');
       return;
     }
 
-    dispatch(authRequestStart());
+    authRequestStart();
 
     try {
       const session = await completeNewPassword({
@@ -214,9 +211,9 @@ export default function LoginForm() {
       });
       setChallengeState(null);
       setNewPassword('');
-      dispatch(authRequestSuccess(session));
+      authRequestSuccess(session);
     } catch (passwordError) {
-      dispatch(authRequestFailure(passwordError.message));
+      authRequestFailure(passwordError.message);
     }
   };
 
@@ -296,7 +293,7 @@ export default function LoginForm() {
         <Box className="prototype-login__accent" aria-hidden="true" />
       </Box>
 
-      <Dialog open={Boolean(challengeState)} onClose={() => {}} fullWidth maxWidth="xs">
+      <Dialog open={Boolean(challengeState)} onClose={() => { }} fullWidth maxWidth="xs">
         <DialogTitle>Update your password</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
