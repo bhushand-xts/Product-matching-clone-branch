@@ -5,6 +5,7 @@ const normalizeBaseUrl = (value) => {
 
 const sharedS3BaseUrl = normalizeBaseUrl(import.meta.env.VITE_S3_BASE_URL);
 const s3JsonBaseUrl = normalizeBaseUrl(import.meta.env.VITE_S3_JSON_BASE_URL) || sharedS3BaseUrl;
+const devProxyPrefix = '/s3-proxy';
 
 const tierJsonFiles = {
   'Tier 1': 'DHYH1_111H_RIDO111H_CLEAN-response-tier1.json',
@@ -22,6 +23,21 @@ export const getTierJsonUrl = (tierSelection) => {
   return `${s3JsonBaseUrl}/${fileName}`;
 };
 
+const getTierJsonRequestUrl = (tierSelection) => {
+  const jsonUrl = getTierJsonUrl(tierSelection);
+
+  if (!jsonUrl || !import.meta.env.DEV) {
+    return jsonUrl;
+  }
+
+  try {
+    const { pathname, search } = new URL(jsonUrl);
+    return `${devProxyPrefix}${pathname}${search}`;
+  } catch {
+    return jsonUrl;
+  }
+};
+
 export const fetchTierJsonText = async (tierSelection) => {
   const fileName = tierJsonFiles[tierSelection];
 
@@ -32,8 +48,8 @@ export const fetchTierJsonText = async (tierSelection) => {
     };
   }
 
-  const jsonUrl = getTierJsonUrl(tierSelection);
-  const response = await fetch(jsonUrl || fileName);
+  const requestUrl = getTierJsonRequestUrl(tierSelection);
+  const response = await fetch(requestUrl || fileName);
 
   if (!response.ok) {
     throw new Error(`Unable to load JSON for ${tierSelection}.`);
