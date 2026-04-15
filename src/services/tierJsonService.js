@@ -24,33 +24,17 @@ export const getTierJsonUrl = (tierSelection) => {
   return `${s3JsonBaseUrl}/${fileName}`;
 };
 
-const getTierJsonRequestUrl = (tierSelection) => {
+export const fetchTierJsonText = async (tierSelection) => {
   const jsonUrl = getTierJsonUrl(tierSelection);
 
-  if (!jsonUrl || !import.meta.env.DEV) {
-    return jsonUrl;
-  }
-
-  try {
-    const { pathname, search } = new URL(jsonUrl);
-    return `${devProxyPrefix}${pathname}${search}`;
-  } catch {
-    return jsonUrl;
-  }
-};
-
-export const fetchTierJsonText = async (tierSelection) => {
-  const fileName = tierJsonFiles[tierSelection];
-
-  if (!fileName) {
+  if (!jsonUrl) {
     return {
       payload: null,
       text: '',
     };
   }
 
-  const requestUrl = getTierJsonRequestUrl(tierSelection);
-  const response = await fetch(requestUrl || fileName);
+  const response = await fetch(jsonUrl);
 
   if (!response.ok) {
     throw new Error(`Unable to load JSON for ${tierSelection}.`);
