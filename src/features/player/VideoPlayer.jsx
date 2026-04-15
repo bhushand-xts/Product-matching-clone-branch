@@ -237,7 +237,6 @@ function SidePanel({
   title,
   onClose,
   onExpand,
-  onDownload,
   jsonBodyRef,
   jsonText,
   taxonomyOptions,
@@ -356,7 +355,6 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
   const [jsonPayload, setJsonPayload] = useState(null);
   const [selectedTaxonomy, setSelectedTaxonomy] = useState('');
   const [videoTime, setVideoTime] = useState(0);
-  const [wasPlaying, setWasPlaying] = useState(false);
 
   const activePanels = useMemo(() => panelConfig.filter((panel) => openPanels.includes(panel.key)), [openPanels]);
   const expandedPanel = panelConfig.find((panel) => panel.key === expandedPanelKey) ?? null;
@@ -544,7 +542,6 @@ export default function VideoPlayer({ content, tierSelection, adPlaybackMode }) 
                 title={panel.label}
                 onClose={() => togglePanel(panel.key)}
                 onExpand={() => setExpandedPanelKey(panel.key)}
-                onDownload={() => downloadJson(jsonPayload, `${content?.title || 'data'}.json`)}
                 jsonText={jsonText}
                 jsonBodyRef={jsonBodyRef}
                 taxonomyOptions={taxonomyOptions}

@@ -102,29 +102,6 @@ const renderVideoPlayer = (video = '') => {
   );
 };
 
-const renderVideoPlayerWithMissingFields = () => {
-  useSelectionStore.setState({
-    contentId: null,
-    tierSelection: 'Tier 1',
-    adPlaybackMode: 'CTA Pause',
-  });
-
-  return render(
-    <MemoryRouter>
-      <VideoPlayer
-        content={{
-          id: 'content-1',
-          title: 'Demo Content',
-          thumbnail: '/poster.png',
-          video: '',
-        }}
-        tierSelection="Tier 1"
-        adPlaybackMode="CTA Pause"
-      />
-    </MemoryRouter>,
-  );
-};
-
 const openTaxonomyPanel = async (user, container) => {
   const btn = container.querySelector('button[data-testid="Taxonomies"]');
   await user.click(btn);
