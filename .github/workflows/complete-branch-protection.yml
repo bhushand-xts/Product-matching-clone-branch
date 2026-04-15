@@ -272,11 +272,11 @@ jobs:
             await github.rest.issues.createComment({ owner, repo, issue_number: pr, body });
 
   # ===========================================================================
-  # JOB 3 - AUTO PR: dev branch -> kerv_dev_bhushan (integration)
-  # Only runs after quality gate passes. Skips if PR already exists.
+  # JOB 3 - AUTO PUSH: dev branch -> kerv_dev_nutan (QA) after quality gate
+  # Creates PR and immediately auto-merges into QA branch.
   # ===========================================================================
   auto-forward-to-integration:
-    name: "Auto PR to Integration"
+    name: "Auto Push to QA (kerv_dev_nutan)"
     runs-on: ubuntu-latest
     needs: quality-gate-dev
     if: |
@@ -284,7 +284,7 @@ jobs:
       contains(fromJson('["kerv_dev_pritesh","kerv_dev_tejas","kerv_dev_rahul"]'), github.ref_name)
 
     steps:
-      - name: Create PR to integration branch
+      - name: Create PR into QA branch with auto-merge enabled
         uses: actions/github-script@v7
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -292,84 +292,49 @@ jobs:
             const source = context.ref.replace("refs/heads/", "");
             const owner = context.repo.owner;
             const repo = context.repo.repo;
+
             const existing = await github.rest.pulls.list({
               owner, repo,
               head: owner + ":" + source,
-              base: "kerv_dev_bhushan",
+              base: "kerv_dev_nutan",
               state: "open"
             });
             if (existing.data.length > 0) {
               console.log("PR already open: " + existing.data[0].html_url);
               return;
             }
-            const body = "## Automated Integration PR\n\n"
-              + "Quality Gate passed.\n\n"
+
+            const body = "## Auto QA Promotion\n\n"
+              + "Quality Gate passed (coverage ≥ 80%).\n"
+              + "**Approve this PR** to auto-merge into QA branch.\n\n"
               + "| Field | Value |\n"
               + "|---|---|\n"
               + "| Source | " + source + " |\n"
               + "| Actor | ${{ github.actor }} |\n"
+              + "| Coverage | ${{ needs.shared-ci.outputs.coverage_score }}% |\n"
               + "| Commit | ${{ github.sha }} |";
-            const result = await github.rest.pulls.create({
+
+            const pr = await github.rest.pulls.create({
               owner, repo,
-              title: "Auto PR: " + source + " to kerv_dev_bhushan",
+              title: "Auto QA: " + source + " → kerv_dev_nutan",
               body,
               head: source,
-              base: "kerv_dev_bhushan"
-            });
-            console.log("PR created: " + result.data.html_url);
-
-  # ===========================================================================
-  # JOB 4 - FORWARD TO QA after integration merge
-  # Triggers when a PR into kerv_dev_bhushan is closed and merged.
-  # ===========================================================================
-  forward-to-qa:
-    name: "Forward to QA"
-    runs-on: ubuntu-latest
-    if: |
-      github.event_name == 'pull_request' &&
-      github.base_ref == 'kerv_dev_bhushan' &&
-      github.event.action == 'closed' &&
-      github.event.pull_request.merged == true
-
-    steps:
-      - name: Create PR to QA branch
-        uses: actions/github-script@v7
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const existing = await github.rest.pulls.list({
-              owner, repo,
-              head: owner + ":kerv_dev_bhushan",
-              base: "kerv_dev_nutan",
-              state: "open"
-            });
-            if (existing.data.length > 0) {
-              console.log("QA PR already open: " + existing.data[0].html_url);
-              return;
-            }
-            const body = "## QA Testing Required\n\n"
-              + "Integration build is ready for manual testing.\n\n"
-              + "When done, add the label **qa-approved** to this PR.\n"
-              + "The workflow will automatically promote to production.\n\n"
-              + "| Field | Value |\n"
-              + "|---|---|\n"
-              + "| Source | kerv_dev_bhushan |\n"
-              + "| Merged PR | #${{ github.event.pull_request.number }} |";
-            const result = await github.rest.pulls.create({
-              owner, repo,
-              title: "QA Testing - from kerv_dev_bhushan",
-              body,
-              head: "kerv_dev_bhushan",
               base: "kerv_dev_nutan"
             });
-            await github.rest.issues.addLabels({
-              owner, repo,
-              issue_number: result.data.number,
-              labels: ["qa-testing", "awaiting-qa-approval"]
-            });
-            console.log("QA PR created: " + result.data.html_url);
+            console.log("PR created: " + pr.data.html_url);
+
+            // Enable auto-merge - will merge automatically once PR is approved
+            await github.graphql(`
+              mutation ($pullRequestId: ID!) {
+                enablePullRequestAutoMerge(input: {
+                  pullRequestId: $pullRequestId,
+                  mergeMethod: SQUASH
+                }) { clientMutationId }
+              }
+            `, { pullRequestId: pr.data.node_id });
+            console.log("Auto-merge enabled on PR #" + pr.data.number);
+
+  # JOB 4 - REMOVED: direct push to QA now handled in Job 3
 
   # ===========================================================================
   # JOB 5 - QA APPROVAL GATE
