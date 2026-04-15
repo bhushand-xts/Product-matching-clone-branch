@@ -3,8 +3,10 @@ const normalizeBaseUrl = (value) => {
   return trimmed.replace(/\/+$/, '');
 };
 
-const sharedS3BaseUrl = normalizeBaseUrl(import.meta.env.VITE_S3_BASE_URL);
-const s3JsonBaseUrl = normalizeBaseUrl(import.meta.env.VITE_S3_JSON_BASE_URL) || sharedS3BaseUrl;
+const rawS3BaseUrl = normalizeBaseUrl(import.meta.env.VITE_S3_BASE_URL);
+const s3JsonBaseUrl = import.meta.env.DEV
+  ? rawS3BaseUrl.replace('https://d2ugymxrcuctpg.cloudfront.net', '/s3-proxy')
+  : rawS3BaseUrl;
 
 const tierJsonFiles = {
   'Tier 1': 'DHYH1_111H_RIDO111H_CLEAN-response-tier1.json',

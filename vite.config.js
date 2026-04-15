@@ -3,6 +3,15 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
+  server: {
+    proxy: {
+      '/s3-proxy': {
+        target: 'https://d2ugymxrcuctpg.cloudfront.net',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/s3-proxy/, ''),
+      },
+    },
+  },
   test: {
     globals: true,
     environment: 'jsdom',
