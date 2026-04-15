@@ -1,29 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import {
-  Box,
-  Button,
-  Divider,
-  Drawer,
-  IconButton,
-  ListItemIcon,
-  Menu,
-  MenuItem,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material';
-import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
-import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
-import PersonIcon from '@mui/icons-material/Person';
+import { Box, MenuItem, TextField, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { appRoutes } from '../constants/routes';
-import kervLogo from '../assets/kerv-logo.svg';
+import DashboardHeader from '../components/DashboardHeader';
 import ContentGrid from '../features/gallery/ContentGrid';
 import TierModeModal from '../features/gallery/TierModeModal';
 import { getCategoryOptions, getVisibleContent } from '../services/contentService';
-import { persistSessionProfile, signOutFromCognito } from '../services/authService';
 import { useSelectionStore } from '../store/selectionStore';
-import { useAuthStore } from '../store/authStore';
 
 function GlassSection({ children, className = '', ...props }) {
   const combinedClassName = className ? `glass-section ${className}` : 'glass-section';
@@ -37,62 +20,18 @@ function GlassSection({ children, className = '', ...props }) {
 
 export default function ContentGalleryPage() {
   const navigate = useNavigate();
-  const { user, updateUserProfile } = useAuthStore();
   const { setSelectedContentId: setSelectedContentIdAction, setTierSelection: setTierSelectionAction, setAdPlaybackMode: setAdPlaybackModeAction } = useSelectionStore();
   const [category, setCategory] = useState('All');
   const [selectedContentId, setSelectedContentId] = useState(null);
-  const [menuAnchor, setMenuAnchor] = useState(null);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [profileForm, setProfileForm] = useState({ name: '', email: '' });
   const [demoStartDialogOpen, setDemoStartDialogOpen] = useState(false);
   const [tierSelection, setTierSelection] = useState('Tier 1');
   const [adPlaybackMode, setAdPlaybackMode] = useState('CTA Pause');
   const categoryOptions = useMemo(() => getCategoryOptions(), []);
   const visibleContent = useMemo(() => getVisibleContent(category), [category]);
-  const displayName = user?.name || 'KERV User';
-  const displayEmail = user?.email || 'Pending email claim';
 
   const handleOpenSelection = (contentId) => {
     setDemoStartDialogOpen(true);
     setSelectedContentId(contentId);
-  };
-
-  const handleLogout = () => {
-    setMenuAnchor(null);
-    signOutFromCognito();
-  };
-
-  const handleOpenProfile = () => {
-    setMenuAnchor(null);
-    setProfileForm({
-      name: displayName,
-      email: displayEmail,
-    });
-    setProfileOpen(true);
-  };
-
-  const handleCloseProfile = () => {
-    setProfileOpen(false);
-    setProfileForm({ name: '', email: '' });
-  };
-
-  const handleProfileFieldChange = (event) => {
-    const { name, value } = event.target;
-    setProfileForm((current) => ({
-      ...current,
-      [name]: value,
-    }));
-  };
-
-  const handleSaveProfile = () => {
-    const nextProfile = {
-      name: profileForm.name.trim() || displayName,
-      email: profileForm.email.trim() || displayEmail,
-    };
-
-    persistSessionProfile(nextProfile);
-    updateUserProfile(nextProfile);
-    handleCloseProfile();
   };
 
   const handleCloseModal = () => {
@@ -111,69 +50,7 @@ export default function ContentGalleryPage() {
   return (
     <Box className="dashboard-shell">
       <Box className="dashboard-container">
-        <Box className="dashboard-topbar">
-          <Box className="dashboard-brand">
-            <Box component="img" src={kervLogo} alt="Kerv logo" className="dashboard-brand__icon" />
-            <Typography className="dashboard-brand__tool">Sales Demo Tool</Typography>
-          </Box>
-
-          <Box className="dashboard-user-icon">
-            <IconButton onClick={(event) => setMenuAnchor(event.currentTarget)} className="dashboard-user-button">
-              <PersonIcon className="dashboard-user-avatar" fontSize="small" />
-            </IconButton>
-          </Box>
-        </Box>
-
-        <Menu
-          anchorEl={menuAnchor}
-          open={Boolean(menuAnchor)}
-          onClose={() => setMenuAnchor(null)}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-          classes={{ paper: 'dashboard-user-menu' }}
-        >
-          <Box className="dashboard-user-menu__header">
-            <Typography className="dashboard-user-menu__name">{displayName}</Typography>
-            <Typography className="dashboard-user-menu__email">{displayEmail}</Typography>
-          </Box>
-          <Divider />
-          <MenuItem
-            onClick={handleOpenProfile}
-            className="dashboard-user-menu__item"
-          >
-            <ListItemIcon>
-              <BadgeOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-            Profile
-          </MenuItem>
-          <MenuItem onClick={handleLogout} className="dashboard-user-menu__item">
-            <ListItemIcon>
-              <LogoutOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-            Sign out
-          </MenuItem>
-        </Menu>
-
-        <Drawer open={profileOpen} onClose={handleCloseProfile} anchor="right" classes={{ paper: 'dashboard-profile-drawer' }}>
-          <Box className="dashboard-profile-drawer__content">
-            <Typography className="dashboard-profile-dialog__title">Profile</Typography>
-
-            <Stack spacing={2.25} className="dashboard-profile-drawer__fields">
-              <TextField label="Name" name="name" value={profileForm.name} onChange={handleProfileFieldChange} fullWidth />
-              <TextField label="Email" name="email" type="email" value={profileForm.email} onChange={handleProfileFieldChange} fullWidth />
-            </Stack>
-          </Box>
-
-          <Box className="dashboard-profile-dialog__actions">
-            <Button variant="text" onClick={handleCloseProfile}>
-              Cancel
-            </Button>
-            <Button variant="contained" onClick={handleSaveProfile}>
-              Save
-            </Button>
-          </Box>
-        </Drawer>
-
+        <DashboardHeader />
         <TierModeModal
           open={demoStartDialogOpen}
           tierSelection={tierSelection}

@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { getCategoryOptions, getVisibleContent, contentLibrary } from '../services/contentService';
+import * as tierJsonService from '../services/tierJsonService';
 import { getTierJsonUrl, fetchTierJsonText, fetchTierJsonPayload, fetchTierJsonString } from '../services/tierJsonService';
 import { postFormUrlEncoded } from '../services/apiClient';
 
@@ -68,8 +69,9 @@ describe('tierJsonService', () => {
   });
 
   it('fetchTierJsonText throws on failed fetch', async () => {
+    vi.spyOn(tierJsonService, 'getTierJsonUrl').mockReturnValue('https://fake-url.com/tier1.json');
     global.fetch = vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) });
-    await expect(fetchTierJsonText('Tier 1')).rejects.toThrow('Unable to load JSON for Tier 1');
+    await expect(tierJsonService.fetchTierJsonText('Tier 1')).rejects.toThrow('Unable to load JSON for Tier 1');
   });
 
   it('fetchTierJsonText returns payload on successful fetch', async () => {

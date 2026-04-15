@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { appRoutes } from '../constants/routes';
-import LoadingPage from '../pages/LoadingPage';
 import { useAuthStore } from '../store/authStore';
 import { ensureValidSession } from '../services/authService';
 
@@ -51,14 +50,7 @@ export default function ProtectedRoute({ children }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!checked) {
-    return (
-      <LoadingPage
-        eyebrow="Session Check"
-        title="Validating access."
-        subtitle="Please wait while we confirm your Cognito session."
-        message="Validating secure session..."
-      />
-    );
+    return null;
   }
 
   if (!isAuthenticated) {
