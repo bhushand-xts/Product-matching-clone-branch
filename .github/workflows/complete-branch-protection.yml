@@ -18,6 +18,8 @@ on:
       - "kerv_dev_bhushan"
       - "kerv_dev_nutan"
       - "feat/initial-react-app"
+  pull_request_review:
+    types: [submitted]
   workflow_dispatch:
 
 permissions:
@@ -284,7 +286,7 @@ jobs:
       contains(fromJson('["kerv_dev_pritesh","kerv_dev_tejas","kerv_dev_rahul"]'), github.ref_name)
 
     steps:
-      - name: Create PR into QA branch with auto-merge enabled
+      - name: Create PR into QA branch
         uses: actions/github-script@v7
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -306,7 +308,7 @@ jobs:
 
             const body = "## Auto QA Promotion\n\n"
               + "Quality Gate passed (coverage ≥ 80%).\n"
-              + "**Approve this PR** to auto-merge into QA branch.\n\n"
+              + "**Approve this PR** — it will be merged into QA automatically.\n\n"
               + "| Field | Value |\n"
               + "|---|---|\n"
               + "| Source | " + source + " |\n"
@@ -323,18 +325,34 @@ jobs:
             });
             console.log("PR created: " + pr.data.html_url);
 
-            // Enable auto-merge - will merge automatically once PR is approved
-            await github.graphql(`
-              mutation ($pullRequestId: ID!) {
-                enablePullRequestAutoMerge(input: {
-                  pullRequestId: $pullRequestId,
-                  mergeMethod: SQUASH
-                }) { clientMutationId }
-              }
-            `, { pullRequestId: pr.data.node_id });
-            console.log("Auto-merge enabled on PR #" + pr.data.number);
+  # ===========================================================================
+  # JOB 4 - MERGE INTO QA on PR approval
+  # Triggers when a PR into kerv_dev_nutan is approved.
+  # ===========================================================================
+  merge-to-qa-on-approval:
+    name: "Merge to QA on Approval"
+    runs-on: ubuntu-latest
+    if: |
+      github.event_name == 'pull_request_review' &&
+      github.event.review.state == 'approved' &&
+      github.base_ref == 'kerv_dev_nutan'
 
-  # JOB 4 - REMOVED: direct push to QA now handled in Job 3
+    steps:
+      - name: Merge approved PR into kerv_dev_nutan
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const prNumber = context.payload.pull_request.number;
+            await github.rest.pulls.merge({
+              owner, repo,
+              pull_number: prNumber,
+              merge_method: "squash",
+              commit_title: "chore: QA merge PR #" + prNumber + " [approved]"
+            });
+            console.log("Merged PR #" + prNumber + " into kerv_dev_nutan");
 
   # ===========================================================================
   # JOB 5 - QA APPROVAL GATE
