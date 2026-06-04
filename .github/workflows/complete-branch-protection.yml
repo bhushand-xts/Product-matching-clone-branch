@@ -55,12 +55,12 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -135,7 +135,7 @@ jobs:
 
       - name: Upload coverage report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-${{ steps.ref.outputs.name }}-run${{ github.run_number }}
           path: coverage/
@@ -143,7 +143,7 @@ jobs:
 
       - name: Upload Trivy report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: trivy-${{ steps.ref.outputs.name }}-run${{ github.run_number }}
           path: trivy-results.json
@@ -151,7 +151,7 @@ jobs:
 
       - name: Upload build artifact
         if: success() && github.ref_name == 'feat/initial-react-app'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: react-app-build
           path: dist/
@@ -231,7 +231,7 @@ jobs:
 
       - name: PR FAILED - draft and label
         if: steps.gate.outcome == 'failure'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -255,7 +255,7 @@ jobs:
 
       - name: PR PASSED - mark ready
         if: steps.gate.outcome == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -292,7 +292,7 @@ jobs:
 
     steps:
       - name: Create PR into QA branch
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -344,7 +344,7 @@ jobs:
 
     steps:
       - name: Merge approved PR into kerv_dev_nutan
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -375,7 +375,7 @@ jobs:
 
     steps:
       - name: Merge QA PR into kerv_dev_nutan
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -389,7 +389,7 @@ jobs:
             console.log("Merged QA PR #" + context.issue.number);
 
       - name: Create deploy PR to feat/initial-react-app
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -443,7 +443,7 @@ jobs:
 
     steps:
       - name: Merge into feat/initial-react-app
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -469,12 +469,12 @@ jobs:
 
     steps:
       - name: Checkout production branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: feat/initial-react-app
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -487,7 +487,7 @@ jobs:
           NODE_ENV: production
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -525,7 +525,7 @@ jobs:
 
       - name: Upload build artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: production-build-${{ github.run_number }}
           path: dist/
